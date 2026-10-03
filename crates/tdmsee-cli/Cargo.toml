@@ -1,0 +1,20 @@
+[package]
+name = "tdmsee-cli"
+description = "Command line interface for inspecting and exporting NI TDMS files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "tdmsee"
+path = "src/main.rs"
+
+[dependencies]
+tdms.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+assert_cmd = "2"

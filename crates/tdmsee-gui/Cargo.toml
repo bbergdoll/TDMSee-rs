@@ -1,0 +1,16 @@
+[package]
+name = "tdmsee-gui"
+description = "TDMSee desktop viewer for NI TDMS files, built with GPUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "tdmsee-gui"
+path = "src/main.rs"
+
+[dependencies]
+tdms.workspace = true
+anyhow.workspace = true
+gpui.workspace = true

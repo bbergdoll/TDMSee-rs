@@ -1,0 +1,12 @@
+// Shared build settings for TDMSee.
+//
+// Signing is deliberately not hard-coded here. An Apple Developer Team ID is an
+// account identifier, and a repository that carries one makes every clone try to
+// sign as its author. Instead the team comes from Local.xcconfig, which is not
+// tracked: copy Local.xcconfig.template to Local.xcconfig and put your own team
+// ID in it. Without it the project still opens and builds; Xcode just asks you
+// to pick a team, as it would for any new project.
+
+#include? "Local.xcconfig"
+
+DEVELOPMENT_TEAM = $(LOCAL_DEVELOPMENT_TEAM)

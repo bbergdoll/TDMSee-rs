@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Help Viewer identifies the book by AppleTitle; it must match HPDBookTitle in
+     Contents/Info.plist and CFBundleHelpBookName in the application's Info.plist. -->
+<meta name="AppleTitle" content="TDMSee Help">
+<meta name="description" content="Reading and visualizing National Instruments TDMS files with TDMSee.">
+<title>TDMSee Help</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: #1d1d1f;
+    --muted: #6e6e73;
+    --rule: #d2d2d7;
+    --code-bg: #f2f2f7;
+    --bg: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fg: #f5f5f7;
+      --muted: #a1a1a6;
+      --rule: #3a3a3c;
+      --code-bg: #2c2c2e;
+      --bg: #1e1e1e;
+    }
+  }
+  body {
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    color: var(--fg);
+    background: var(--bg);
+    margin: 0;
+    padding: 28px 32px 56px;
+    max-width: 720px;
+  }
+  h1 { font-size: 28px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; font-weight: 600; margin: 34px 0 10px; letter-spacing: -0.01em; }
+  .lede { color: var(--muted); font-size: 16px; margin: 0 0 8px; }
+  p { margin: 0 0 11px; }
+  ul { margin: 0 0 11px; padding-left: 22px; }
+  li { margin-bottom: 5px; }
+  hr { border: 0; border-top: 1px solid var(--rule); margin: 30px 0 0; }
+  code, kbd {
+    font: 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace;
+    background: var(--code-bg);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  table { border-collapse: collapse; margin: 4px 0 12px; }
+  td { padding: 4px 20px 4px 0; vertical-align: top; }
+  td.key { white-space: nowrap; }
+  .note { color: var(--muted); font-size: 14px; }
+  a { color: #0071e3; }
+  @media (prefers-color-scheme: dark) { a { color: #4aa3ff; } }
+</style>
+</head>
+<body>
+
+<h1>TDMSee Help</h1>
+<p class="lede">Reading and visualizing National Instruments TDMS files.</p>
+
+<h2>Opening a file</h2>
+<p>Choose <b>File&nbsp;&rsaquo; Open…</b> (<kbd>&#8984;O</kbd>), or click <b>Open</b> in the toolbar.</p>
+<p><b>File&nbsp;&rsaquo; Open Recent</b> lists the last five files you opened. Entries survive quitting the app. One that has been moved or deleted is dropped from the list with a note rather than failing silently, and <b>Clear Menu</b> empties it.</p>
+<p>Large files open immediately. TDMSee indexes only the beginning of the file up front and fills in the rest in the background, so the channel list and the first samples appear at once however big the log is.</p>
+
+<h2>Choosing channels</h2>
+<p>Channels appear in the sidebar, grouped as they are in the file. Click one to add it to the view, click again to remove it. <b>Select All</b> and <b>Deselect All</b> sit at the top of the list.</p>
+<p>The <b>Channel Filter</b> box in the toolbar narrows the list. Plain text matches any channel containing it, and <code>*</code> and <code>?</code> act as wildcards — <code>CAN*</code> matches every channel whose name starts with CAN, and <code>CH_?1</code> matches <code>CH_H1</code> and <code>CH_L1</code>.</p>
+<p>A sample count shown with a leading <code>~</code>, such as <code>~1,200,000</code>, is an estimate taken from the part of the file indexed so far. It becomes exact on its own once the background pass finishes; you do not need to wait for it.</p>
+
+<h2>Table and graph</h2>
+<p>The <b>Table / Graph</b> control in the toolbar switches between a numeric table of the selected channels and a plot of them.</p>
+<p>In the graph, <b>View&nbsp;&rsaquo; Zoom In</b> (<kbd>&#8984;=</kbd>), <b>Zoom Out</b> (<kbd>&#8984;&minus;</kbd>) and <b>Reset Zoom</b> (<kbd>&#8984;0</kbd>) change the viewport, and you can pinch to zoom. <b>Zoom Mode</b> decides whether zooming affects only the x-axis or both axes. <b>Chart Style</b> draws each series as Line, Points, or Line&nbsp;+&nbsp;Points. <b>Cursor</b> turns on a readout that follows the pointer across the plot.</p>
+
+<h2>The read window</h2>
+<p>TDMSee never loads a whole channel at once. It reads a window — a start position and a number of points — and the bar along the bottom of the window is where you move it.</p>
+<p>The <b>scrubber</b> shows that window drawn to scale against the whole channel, so its width is the share of the channel you are looking at and its position is where that slice sits. Drag it to move, or click elsewhere on the track to centre it there. The file is only re-read when you let go.</p>
+<p><b>Start</b> and <b>Points</b> take exact numbers; press Return or click <b>Apply</b> (<kbd>&#8984;Return</kbd>) to load them. The <b>&#8964;</b> menu beside Points jumps to 1,000 / 10,000 / 100,000 / 1,000,000 points, or the whole channel, in one click.</p>
+<p><b>&#9198;</b> and <b>&#9197;</b> jump to the start and end of the channel. <kbd>&#8984;[</kbd> and <kbd>&#8984;]</kbd> step back and forward by one window.</p>
+<p>A window costs the same wherever it sits: sample 700,000,000 comes back as fast as sample 0.</p>
+
+<h2>Analysis tabs</h2>
+<p>Each tab keeps its own channel selection and its own table/graph choice, so you can compare views of the same file side by side. <b>+</b> adds a tab; right-click a tab for <b>Rename Tab</b>.</p>
+
+<h2>Metadata and statistics</h2>
+<p>The inspector on the right shows the properties stored in the file for each selected channel, together with minimum, maximum, mean and standard deviation. Those are computed over the samples currently loaded — the read window, not the whole channel.</p>
+
+<h2>Exporting</h2>
+<p><b>Export CSV</b> (<kbd>&#8679;&#8984;E</kbd>) writes the selected channels over the current read window to a CSV file, one column per channel.</p>
+
+<h2>Keyboard shortcuts</h2>
+<table>
+  <tr><td class="key"><kbd>&#8984;O</kbd></td><td>Open a file</td></tr>
+  <tr><td class="key"><kbd>&#8679;&#8984;E</kbd></td><td>Export CSV</td></tr>
+  <tr><td class="key"><kbd>&#8984;Return</kbd></td><td>Apply the typed read window</td></tr>
+  <tr><td class="key"><kbd>&#8984;[</kbd></td><td>Previous window</td></tr>
+  <tr><td class="key"><kbd>&#8984;]</kbd></td><td>Next window</td></tr>
+  <tr><td class="key"><kbd>&#8984;=</kbd></td><td>Zoom in (graph)</td></tr>
+  <tr><td class="key"><kbd>&#8984;&minus;</kbd></td><td>Zoom out (graph)</td></tr>
+  <tr><td class="key"><kbd>&#8984;0</kbd></td><td>Reset zoom (graph)</td></tr>
+</table>
+
+<hr>
+<h2>Support</h2>
+<p>TDMSee is developed in the open. Source, issues and releases all live in one place:</p>
+<ul>
+  <li><a href="https://github.com/bbergdoll/TDMSee">github.com/bbergdoll/TDMSee</a></li>
+  <li><a href="https://github.com/bbergdoll/TDMSee/issues/new">Report an issue</a></li>
+</ul>
+<p class="note">TDMSee is released under the MIT licence.</p>
+
+</body>
+</html>

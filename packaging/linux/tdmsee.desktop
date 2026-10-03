@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TDMSee
+Comment=View National Instruments TDMS files
+Exec=tdmsee-gui %f
+Icon=tdmsee
+Terminal=false
+Categories=Science;Engineering;Utility;
+MimeType=application/x-tdms;

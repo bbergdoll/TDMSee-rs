@@ -2,11 +2,13 @@
 """Generate a TDMS file that exercises the reader's data types, channel lengths,
 metadata and segment layouts.
 
-    python3 scripts/make_test_tdms.py ["TDMSee Test Coverage.tdms"]
+    python3 scripts/make_test_tdms.py ["testdata/TDMSee Test Coverage.tdms"]
 
-No third-party packages. The output is gitignored (*.tdms); rerun this script to
-recreate it. `build()` also returns the expected channel contents so a separate
-reader can be checked against it.
+No third-party packages. The output is committed as testdata/TDMSee Test
+Coverage.tdms and backs the Rust integration tests (crates/tdms/tests). `build()`
+also returns the expected channel contents so a separate reader can be checked
+against it. Floating-point values come from the platform's libm, so a file
+regenerated on another OS can differ from the committed one in the last bit.
 
 Coverage
   * Every numeric type (int8..uint64, float32, float64) with min/max extremes,
@@ -325,7 +327,7 @@ def build():
 
 
 if __name__ == '__main__':
-    out = sys.argv[1] if len(sys.argv) > 1 else 'TDMSee Test Coverage.tdms'
+    out = sys.argv[1] if len(sys.argv) > 1 else 'testdata/TDMSee Test Coverage.tdms'
     data, expected = build()
     with open(out, 'wb') as f:
         f.write(data)

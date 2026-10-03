@@ -1,6 +1,7 @@
 //! CSV export of a read window: an `Index` column, then one column per channel
 //! headed `name [unit]`.
 
+use std::borrow::Borrow;
 use std::collections::HashMap;
 
 use crate::format::swift_double;
@@ -10,7 +11,10 @@ use crate::model::{ChannelId, ChannelModel, ChannelWindow};
 /// window; shorter channels leave their cells empty. The index counts rows of the
 /// window from 0, as the Swift exporter did. Fields containing commas, quotes or
 /// line breaks are quoted.
-pub fn export(channels: &[&ChannelModel], windows: &HashMap<ChannelId, ChannelWindow>) -> String {
+pub fn export<W: Borrow<ChannelWindow>>(
+    channels: &[&ChannelModel],
+    windows: &HashMap<ChannelId, W>,
+) -> String {
     let mut header = vec!["Index".to_owned()];
     header.extend(channels.iter().map(|c| match &c.unit {
         Some(unit) => format!("{} [{}]", c.name, unit),
@@ -20,7 +24,7 @@ pub fn export(channels: &[&ChannelModel], windows: &HashMap<ChannelId, ChannelWi
     let row_count = channels
         .iter()
         .filter_map(|c| windows.get(&c.id))
-        .map(ChannelWindow::len)
+        .map(|w| w.borrow().len())
         .max()
         .unwrap_or(0);
 
@@ -31,7 +35,7 @@ pub fn export(channels: &[&ChannelModel], windows: &HashMap<ChannelId, ChannelWi
         row.clear();
         row.push(index.to_string());
         for channel in channels {
-            row.push(cell(windows.get(&channel.id), index));
+            row.push(cell(windows.get(&channel.id).map(Borrow::borrow), index));
         }
         lines.push(join(row.iter().map(String::as_str)));
     }

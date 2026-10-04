@@ -59,7 +59,8 @@ jobs:
         shell: bash
         run: |
           cargo install cargo-bundle --locked
-          cargo bundle --release -p tdmsee-gui --target ${{ matrix.target }}
+          # cargo-bundle ignores -p and builds the crate in the current directory.
+          (cd crates/tdmsee-gui && cargo bundle --release --target ${{ matrix.target }})
           app_dir="target/${{ matrix.target }}/release/bundle/osx"
           ditto -c -k --keepParent "$app_dir/TDMSee.app" "dist/TDMSee-${GITHUB_REF_NAME}-${{ matrix.target }}.app.zip"
       - name: Package (Windows)

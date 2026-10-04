@@ -41,8 +41,17 @@ The binaries end up in `target/release/` as `tdmsee` (CLI) and `tdmsee-gui` (app
 `cargo build` on its own builds only the reader and the CLI. Those need nothing beyond
 Rust. The app needs a little more, depending on the platform:
 
-- **macOS**: Xcode (for the Metal shader compiler). `cargo install cargo-bundle` and
-  then `cargo bundle --release -p tdmsee-gui` produces `TDMSee.app`.
+- **macOS**: Xcode (for the Metal shader compiler). To build `TDMSee.app`, install
+  cargo-bundle (0.12 or newer) and run it from the app's crate directory:
+
+  ```sh
+  cargo install cargo-bundle
+  cd crates/tdmsee-gui && cargo bundle --release
+  ```
+
+  The app lands in `target/release/bundle/osx/TDMSee.app` and registers itself for
+  `.tdms` files, so Finder can open them with it. The same command on Linux produces a
+  `.deb` and an AppImage.
 - **Windows**: the MSVC toolchain (Visual Studio Build Tools with "Desktop development
   with C++").
 - **Linux**: a Vulkan driver at runtime, and these development packages to build

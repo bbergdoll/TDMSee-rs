@@ -54,6 +54,14 @@ jobs:
             cp crates/tdmsee-gui/assets/icons/icon_256.png "dist/$name/tdmsee.png"
           fi
           tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - name: Build RPM
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # rpm provides find-requires, so dependencies list only directly linked libraries.
+          sudo apt-get install -y rpm
+          cargo install cargo-generate-rpm --locked
+          cargo generate-rpm -p crates/tdmsee-gui --target ${{ matrix.target }} -o dist/
       - name: Bundle macOS app
         if: runner.os == 'macOS'
         shell: bash
@@ -76,3 +84,4 @@ jobs:
           files: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.rpm

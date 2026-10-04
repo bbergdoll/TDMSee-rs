@@ -1,0 +1,29 @@
+[package]
+name = "tdmsee-gui"
+description = "TDMSee desktop viewer for NI TDMS files, built with GPUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "tdmsee-gui"
+path = "src/main.rs"
+
+[dependencies]
+tdms.workspace = true
+anyhow.workspace = true
+gpui.workspace = true
+futures = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+unicode-segmentation = "1"
+
+# `cargo bundle --release -p tdmsee-gui` builds TDMSee.app (macOS) or a .deb (Linux).
+[package.metadata.bundle]
+name = "TDMSee"
+identifier = "io.github.bbergdoll.tdmsee"
+icon = ["assets/icons/icon_32.png", "assets/icons/icon_128.png", "assets/icons/icon_256.png", "assets/icons/icon_512.png", "assets/icons/icon_1024.png"]
+category = "public.app-category.developer-tools"
+short_description = "Viewer for National Instruments TDMS files"
+osx_minimum_system_version = "11.0"

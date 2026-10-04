@@ -1,0 +1,13 @@
+[package]
+name = "tdmsee-core"
+description = "Reader for National Instruments TDMS files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "tdms"
+
+[dependencies]
+memmap2.workspace = true

@@ -1,0 +1,743 @@
+//! The graph view's viewport and drawing: a port of the Swift `TDMSUnitChart`.
+//!
+//! `scroll_x` and `visible_x_length` describe the x window and `visible_y` the y
+//! window; every zoom and pan path writes to them and the painter reads them.
+//! Zooming refuses to go past 0.5% of the full extent, as in the Swift app.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{
+    fill, point, px, size, App, Bounds, ContentMask, Hsla, PathBuilder, Pixels, Point,
+    SharedString, TextRun, Window,
+};
+use tdms::{ChannelId, ChannelWindow};
+
+use crate::settings::{ChartStyle, ZoomMode};
+use crate::theme::{with_alpha, Theme};
+
+/// Share of the data's y-range left clear above and below it in the default view.
+const Y_HEADROOM: f64 = 0.05;
+/// Smallest window, as a share of the full extent.
+const MIN_ZOOM: f64 = 0.005;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Domain {
+    pub min: f64,
+    pub max: f64,
+}
+
+impl Domain {
+    pub fn length(&self) -> f64 {
+        self.max - self.min
+    }
+}
+
+/// One plotted channel.
+#[derive(Clone)]
+pub struct Series {
+    pub label: String,
+    pub color: Hsla,
+    pub data: Arc<ChannelWindow>,
+}
+
+impl Series {
+    fn has_times(&self) -> bool {
+        self.data
+            .times
+            .as_ref()
+            .is_some_and(|t| t.len() == self.data.values.len())
+    }
+
+    fn x(&self, i: usize) -> f64 {
+        match &self.data.times {
+            Some(times) if times.len() == self.data.values.len() => times[i],
+            _ => i as f64,
+        }
+    }
+
+    /// Value at `x`, linearly interpolated between neighbouring samples.
+    pub fn y_at(&self, x: f64) -> Option<f64> {
+        let n = self.data.values.len();
+        if n == 0 || x < self.x(0) || x > self.x(n - 1) {
+            return None;
+        }
+        let upper = partition(n, |i| self.x(i) < x);
+        if upper == 0 {
+            return Some(self.data.values[0]);
+        }
+        if upper >= n {
+            return Some(self.data.values[n - 1]);
+        }
+        let (x0, x1) = (self.x(upper - 1), self.x(upper));
+        let (y0, y1) = (self.data.values[upper - 1], self.data.values[upper]);
+        if x1 == x0 {
+            return Some(y0);
+        }
+        Some(y0 + (x - x0) / (x1 - x0) * (y1 - y0))
+    }
+}
+
+/// First index in `0..n` for which `pred` is false (pred must be monotonic).
+fn partition(n: usize, pred: impl Fn(usize) -> bool) -> usize {
+    let (mut lo, mut hi) = (0, n);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if pred(mid) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+/// Full x extent from the raw data (it does not shrink when zoomed in).
+pub fn full_x_domain(series: &[Series]) -> Option<Domain> {
+    let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
+    for s in series {
+        let n = s.data.values.len();
+        if n == 0 {
+            continue;
+        }
+        min = min.min(s.x(0));
+        max = max.max(s.x(n - 1));
+    }
+    (min.is_finite() && max.is_finite() && max > min).then_some(Domain { min, max })
+}
+
+/// Full y extent with headroom, so peaks are not flattened against the edges.
+pub fn full_y_domain(series: &[Series]) -> Option<Domain> {
+    let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
+    for s in series {
+        for &v in &s.data.values {
+            if v.is_finite() {
+                min = min.min(v);
+                max = max.max(v);
+            }
+        }
+    }
+    if !min.is_finite() || !max.is_finite() {
+        return None;
+    }
+    if max == min {
+        let delta = (max.abs() * 0.01).max(1e-9);
+        return Some(Domain {
+            min: min - delta,
+            max: max + delta,
+        });
+    }
+    let pad = (max - min) * Y_HEADROOM;
+    Some(Domain {
+        min: min - pad,
+        max: max + pad,
+    })
+}
+
+/// Normalises bounds into a safe, non-degenerate range.
+pub fn normalized(lower: f64, upper: f64, fallback: Domain) -> Domain {
+    if !lower.is_finite() || !upper.is_finite() {
+        return fallback;
+    }
+    let (mut lo, mut hi) = if lower > upper {
+        (upper, lower)
+    } else {
+        (lower, upper)
+    };
+    let min_span = (fallback.length().max(1e-9) * 1e-9).max(1e-12);
+    if hi - lo < min_span {
+        let mid = (lo + hi) * 0.5;
+        lo = mid - min_span * 0.5;
+        hi = mid + min_span * 0.5;
+    }
+    if !lo.is_finite() || !hi.is_finite() || lo > hi {
+        return fallback;
+    }
+    Domain { min: lo, max: hi }
+}
+
+#[derive(Default)]
+pub struct ChartState {
+    pub visible_x_length: Option<f64>,
+    pub scroll_x: f64,
+    pub visible_y: Option<Domain>,
+    pub cursor_x: Option<f64>,
+    pub drag_start: Option<Point<Pixels>>,
+    pub drag_current: Option<Point<Pixels>>,
+    /// Where the plot area was last drawn, for converting pointer positions.
+    pub plot_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The plotted channels the viewport was set up for.
+    pub identity: Vec<ChannelId>,
+}
+
+impl ChartState {
+    /// Resets the viewport when the set of plotted channels changes, and keeps it
+    /// inside the data when the data changes.
+    pub fn sync(&mut self, identity: Vec<ChannelId>, x: Option<Domain>, y: Option<Domain>) {
+        if identity != self.identity {
+            self.identity = identity;
+            self.reset(x, y);
+            self.cursor_x = None;
+            return;
+        }
+        let Some(x) = x else {
+            self.visible_x_length = None;
+            self.visible_y = None;
+            self.scroll_x = 0.0;
+            return;
+        };
+        match self.visible_x_length {
+            None => {
+                self.visible_x_length = Some(x.length());
+                self.scroll_x = x.min;
+            }
+            Some(len) => self.visible_x_length = Some(len.min(x.length())),
+        }
+        // A cursor left behind by a window that moved on means nothing here.
+        if self.cursor_x.is_some_and(|c| c < x.min || c > x.max) {
+            self.cursor_x = None;
+        }
+        match y {
+            Some(y) if self.visible_y.is_none() => self.visible_y = Some(y),
+            Some(y) => self.clamp_y(y),
+            None => self.visible_y = None,
+        }
+        self.clamp_scroll_x(x);
+    }
+
+    pub fn reset(&mut self, x: Option<Domain>, y: Option<Domain>) {
+        match x {
+            Some(x) => {
+                self.visible_x_length = Some(x.length());
+                self.scroll_x = x.min;
+            }
+            None => {
+                self.visible_x_length = None;
+                self.scroll_x = 0.0;
+            }
+        }
+        self.visible_y = y;
+    }
+
+    pub fn visible_x(&self, x: Domain) -> Domain {
+        let length = self.visible_x_length.unwrap_or(x.length()).min(x.length());
+        normalized(self.scroll_x, self.scroll_x + length, x)
+    }
+
+    pub fn visible_y_range(&self, y: Domain) -> Domain {
+        let v = self.visible_y.unwrap_or(y);
+        normalized(v.min, v.max, y)
+    }
+
+    fn clamp_scroll_x(&mut self, x: Domain) {
+        let length = self.visible_x_length.unwrap_or(x.length());
+        let max_start = x.min.max(x.max - length);
+        self.scroll_x = self.scroll_x.clamp(x.min, max_start);
+    }
+
+    fn clamp_y(&mut self, y: Domain) {
+        let Some(current) = self.visible_y else {
+            self.visible_y = Some(y);
+            return;
+        };
+        let span = current.length().max(y.length() * MIN_ZOOM).min(y.length());
+        let center = (current.min + current.max) * 0.5;
+        let (mut lo, mut hi) = (center - span * 0.5, center + span * 0.5);
+        if lo < y.min {
+            hi += y.min - lo;
+            lo = y.min;
+        }
+        if hi > y.max {
+            lo -= hi - y.max;
+            hi = y.max;
+        }
+        self.visible_y = Some(normalized(lo.max(y.min), hi.min(y.max), y));
+    }
+
+    /// Halves the visible x window around its centre (down to 1% of the extent).
+    pub fn zoom_in(&mut self, x: Domain) {
+        let current = self.visible_x_length.unwrap_or(x.length());
+        let center = self.scroll_x + current * 0.5;
+        let length = (current * 0.5).max(x.length() * 0.01);
+        self.visible_x_length = Some(length);
+        self.scroll_x = center - length * 0.5;
+        self.clamp_scroll_x(x);
+    }
+
+    pub fn zoom_out(&mut self, x: Domain) {
+        let current = self.visible_x_length.unwrap_or(x.length());
+        let center = self.scroll_x + current * 0.5;
+        let length = (current * 2.0).min(x.length());
+        self.visible_x_length = Some(length);
+        self.scroll_x = center - length * 0.5;
+        self.clamp_scroll_x(x);
+    }
+
+    /// Zooms by `scale` (>1 zooms in) around the window centre, as a pinch did.
+    pub fn zoom_by(&mut self, scale: f64, x: Domain, y: Domain, mode: ZoomMode) {
+        let scale = scale.clamp(0.25, 4.0);
+        let current = self.visible_x_length.unwrap_or(x.length());
+        let center = self.scroll_x + current * 0.5;
+        let length = (current / scale).clamp(x.length() * MIN_ZOOM, x.length());
+        self.visible_x_length = Some(length);
+        self.scroll_x = center - length * 0.5;
+        self.clamp_scroll_x(x);
+        if mode == ZoomMode::XAndY {
+            let v = self.visible_y.unwrap_or(y);
+            let span = (v.length() / scale).clamp(y.length() * MIN_ZOOM, y.length());
+            let mid = (v.min + v.max) * 0.5;
+            self.visible_y = Some(normalized(mid - span * 0.5, mid + span * 0.5, y));
+            self.clamp_y(y);
+        }
+    }
+
+    /// Value under a pointer position, from the last drawn plot area.
+    pub fn value_at(&self, position: Point<Pixels>, x: Domain, y: Domain) -> Option<(f64, f64)> {
+        let plot = self.plot_bounds.get()?;
+        let (vx, vy) = (self.visible_x(x), self.visible_y_range(y));
+        let fx = f64::from(f32::from(position.x - plot.left()) / f32::from(plot.size.width));
+        let fy = f64::from(f32::from(position.y - plot.top()) / f32::from(plot.size.height));
+        Some((vx.min + fx * vx.length(), vy.max - fy * vy.length()))
+    }
+
+    /// Zooms to the dragged rectangle. In x-only mode its height is ignored.
+    pub fn zoom_to_selection(
+        &mut self,
+        a: Point<Pixels>,
+        b: Point<Pixels>,
+        x: Domain,
+        y: Domain,
+        mode: ZoomMode,
+    ) {
+        let (Some((ax, ay)), Some((bx, by))) = (self.value_at(a, x, y), self.value_at(b, x, y))
+        else {
+            return;
+        };
+        let (lo, hi) = (ax.min(bx), ax.max(bx));
+        self.visible_x_length = Some((hi - lo).max(x.length() * MIN_ZOOM).min(x.length()));
+        self.scroll_x = lo;
+        self.clamp_scroll_x(x);
+        if mode == ZoomMode::XAndY {
+            self.visible_y = Some(normalized(ay.min(by), ay.max(by), y));
+            self.clamp_y(y);
+        }
+    }
+
+    /// Pans x from a horizontal scroll of `dx` points.
+    pub fn pan_x(&mut self, dx: f64, x: Domain) {
+        let length = self.visible_x_length.unwrap_or(x.length());
+        if length >= x.length() {
+            return; // the whole extent is already on screen
+        }
+        self.scroll_x -= dx * length / 120.0;
+        self.clamp_scroll_x(x);
+    }
+
+    /// Pans y from a vertical scroll of `dy` points.
+    pub fn pan_y(&mut self, dy: f64, y: Domain) {
+        let current = self.visible_y.unwrap_or(y);
+        let delta = dy * current.length().max(1e-12) / 120.0;
+        let (mut lo, mut hi) = (current.min + delta, current.max + delta);
+        if lo < y.min {
+            hi += y.min - lo;
+            lo = y.min;
+        }
+        if hi > y.max {
+            lo -= hi - y.max;
+            hi = y.max;
+        }
+        self.visible_y = Some(normalized(lo, hi, y));
+    }
+}
+
+/// Everything the painter needs for one frame.
+pub struct Frame {
+    pub series: Vec<Series>,
+    pub x: Domain,
+    pub y: Domain,
+    pub style: ChartStyle,
+    pub cursor_x: Option<f64>,
+    pub selection: Option<(Point<Pixels>, Point<Pixels>)>,
+    pub zoom_mode: ZoomMode,
+    pub theme: Theme,
+    pub plot_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+}
+
+const LEFT_MARGIN: f32 = 64.;
+const BOTTOM_MARGIN: f32 = 34.;
+const TOP_MARGIN: f32 = 6.;
+const RIGHT_MARGIN: f32 = 12.;
+
+pub fn paint(frame: Frame, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    let theme = frame.theme;
+    let plot = Bounds::new(
+        point(
+            bounds.left() + px(LEFT_MARGIN),
+            bounds.top() + px(TOP_MARGIN),
+        ),
+        size(
+            (bounds.size.width - px(LEFT_MARGIN + RIGHT_MARGIN)).max(px(10.)),
+            (bounds.size.height - px(TOP_MARGIN + BOTTOM_MARGIN)).max(px(10.)),
+        ),
+    );
+    frame.plot_bounds.set(Some(plot));
+    let (pw, ph) = (f32::from(plot.size.width), f32::from(plot.size.height));
+    let to_px = |x: f64, y: f64| -> Point<Pixels> {
+        let fx = ((x - frame.x.min) / frame.x.length()) as f32;
+        let fy = ((frame.y.max - y) / frame.y.length()) as f32;
+        point(plot.left() + px(fx * pw), plot.top() + px(fy * ph))
+    };
+
+    window.paint_quad(fill(plot, theme.background));
+
+    // Grid and tick labels.
+    for t in nice_ticks(frame.y.min, frame.y.max, (ph / 40.).max(2.) as usize) {
+        let p = to_px(frame.x.min, t.value);
+        window.paint_quad(fill(
+            Bounds::new(point(plot.left(), p.y), size(plot.size.width, px(1.))),
+            theme.grid,
+        ));
+        paint_text(
+            window,
+            cx,
+            &t.label,
+            point(plot.left() - px(6.), p.y - px(7.)),
+            theme.muted,
+            Align::Right,
+        );
+    }
+    for t in nice_ticks(frame.x.min, frame.x.max, (pw / 90.).max(2.) as usize) {
+        let p = to_px(t.value, frame.y.min);
+        window.paint_quad(fill(
+            Bounds::new(point(p.x, plot.top()), size(px(1.), plot.size.height)),
+            theme.grid,
+        ));
+        paint_text(
+            window,
+            cx,
+            &t.label,
+            point(p.x, plot.bottom() + px(3.)),
+            theme.muted,
+            Align::Center,
+        );
+    }
+    let x_title = if frame.series.iter().any(Series::has_times) {
+        "Time (s)"
+    } else {
+        "Sample"
+    };
+    paint_text(
+        window,
+        cx,
+        x_title,
+        point(plot.left() + plot.size.width / 2., plot.bottom() + px(17.)),
+        theme.muted,
+        Align::Center,
+    );
+    window.paint_quad(gpui::outline(plot, theme.border, gpui::BorderStyle::Solid));
+
+    window.with_content_mask(Some(ContentMask { bounds: plot }), |window| {
+        for series in &frame.series {
+            let points = decimate(series, frame.x, pw.max(1.) as usize);
+            if frame.style.draws_lines() {
+                // Paths are limited in vertex count, so long traces go out in
+                // overlapping pieces.
+                let mut start = 0;
+                while start + 1 < points.len() {
+                    let end = (start + 800).min(points.len());
+                    let chunk = &points[start..end];
+                    let mut builder = PathBuilder::stroke(px(1.5));
+                    builder.move_to(to_px(chunk[0].0, chunk[0].1));
+                    for &(x, y) in &chunk[1..] {
+                        builder.line_to(to_px(x, y));
+                    }
+                    if let Ok(path) = builder.build() {
+                        window.paint_path(path, series.color);
+                    }
+                    start = end - 1;
+                }
+            }
+            if frame.style.draws_points() {
+                let r = if frame.style == ChartStyle::LineAndPoints {
+                    2.0
+                } else {
+                    2.5
+                };
+                let step = (points.len() / 2000).max(1);
+                for &(x, y) in points.iter().step_by(step) {
+                    let c = to_px(x, y);
+                    let b = Bounds::new(
+                        point(c.x - px(r), c.y - px(r)),
+                        size(px(2. * r), px(2. * r)),
+                    );
+                    window.paint_quad(fill(b, series.color).corner_radii(px(r)));
+                }
+            }
+        }
+
+        if let Some(cx_value) = frame.cursor_x {
+            let p = to_px(cx_value, frame.y.min);
+            let mut y = f32::from(plot.top());
+            while y < f32::from(plot.bottom()) {
+                let len = 4f32.min(f32::from(plot.bottom()) - y);
+                window.paint_quad(fill(
+                    Bounds::new(point(p.x, px(y)), size(px(1.), px(len))),
+                    theme.muted,
+                ));
+                y += 8.;
+            }
+        }
+
+        if let Some((a, b)) = frame.selection {
+            let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
+            let (y0, y1) = match frame.zoom_mode {
+                ZoomMode::XAndY => (a.y.min(b.y), a.y.max(b.y)),
+                ZoomMode::XAxisOnly => (plot.top(), plot.bottom()),
+            };
+            let rect = Bounds::from_corners(point(x0, y0), point(x1, y1));
+            window.paint_quad(fill(rect, with_alpha(theme.accent, 0.15)));
+            window.paint_quad(gpui::outline(
+                rect,
+                with_alpha(theme.accent, 0.6),
+                gpui::BorderStyle::Solid,
+            ));
+        }
+    });
+}
+
+/// Points to draw for a series: those inside the visible x window (plus one each
+/// side so lines meet the edges), reduced to first/min/max/last per pixel column
+/// when there are more points than pixels, so narrow peaks survive.
+fn decimate(series: &Series, x: Domain, columns: usize) -> Vec<(f64, f64)> {
+    let n = series.data.values.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let start = partition(n, |i| series.x(i) < x.min).saturating_sub(1);
+    let end = (partition(n, |i| series.x(i) <= x.max) + 1).min(n);
+    if end <= start {
+        return Vec::new();
+    }
+    let values = &series.data.values;
+    if end - start <= columns * 2 {
+        return (start..end).map(|i| (series.x(i), values[i])).collect();
+    }
+    let mut out = Vec::with_capacity(columns * 4 + 2);
+    let width = x.length() / columns as f64;
+    let mut i = start;
+    while i < end {
+        let column = ((series.x(i) - x.min) / width).floor();
+        let column_end = x.min + (column + 1.0) * width;
+        let first = i;
+        let (mut min_i, mut max_i) = (i, i);
+        while i < end && series.x(i) < column_end {
+            if values[i] < values[min_i] {
+                min_i = i;
+            }
+            if values[i] > values[max_i] {
+                max_i = i;
+            }
+            i += 1;
+        }
+        if i == first {
+            i += 1; // non-monotonic x: always make progress
+        }
+        let last = i - 1;
+        let mut picks = [first, min_i, max_i, last];
+        picks.sort_unstable();
+        let mut previous = usize::MAX;
+        for p in picks {
+            if p != previous {
+                out.push((series.x(p), values[p]));
+                previous = p;
+            }
+        }
+    }
+    out
+}
+
+pub struct Tick {
+    pub value: f64,
+    pub label: String,
+}
+
+/// Round tick values (1, 2, 5 × 10ⁿ) covering `[min, max]`.
+pub fn nice_ticks(min: f64, max: f64, target: usize) -> Vec<Tick> {
+    let span = max - min;
+    if !span.is_finite() || span <= 0.0 {
+        return Vec::new();
+    }
+    let raw = span / target.max(1) as f64;
+    let magnitude = 10f64.powf(raw.log10().floor());
+    let step = [1.0, 2.0, 5.0, 10.0]
+        .iter()
+        .map(|m| m * magnitude)
+        .find(|s| *s >= raw)
+        .unwrap_or(10.0 * magnitude);
+    let decimals = (-step.log10().floor()).max(0.0) as usize;
+    let mut ticks = Vec::new();
+    let mut v = (min / step).ceil() * step;
+    while v <= max + step * 1e-9 && ticks.len() < 100 {
+        let value = if v.abs() < step * 1e-9 { 0.0 } else { v };
+        let label = if value != 0.0 && (value.abs() >= 1e7 || value.abs() < 1e-4) {
+            format!("{value:.2e}")
+        } else {
+            format!("{value:.decimals$}")
+        };
+        ticks.push(Tick { value, label });
+        v += step;
+    }
+    ticks
+}
+
+#[derive(Clone, Copy)]
+enum Align {
+    Right,
+    Center,
+}
+
+fn paint_text(
+    window: &mut Window,
+    cx: &mut App,
+    text: &str,
+    origin: Point<Pixels>,
+    color: Hsla,
+    align: Align,
+) {
+    let font = window.text_style().font();
+    let run = TextRun {
+        len: text.len(),
+        font,
+        color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line =
+        window
+            .text_system()
+            .shape_line(SharedString::from(text.to_owned()), px(11.), &[run], None);
+    let x = match align {
+        Align::Right => origin.x - line.width,
+        Align::Center => origin.x - line.width / 2.,
+    };
+    line.paint(point(x, origin.y), px(14.), window, cx).ok();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn series(values: Vec<f64>, times: Option<Vec<f64>>) -> Series {
+        Series {
+            label: "s".into(),
+            color: gpui::black(),
+            data: Arc::new(ChannelWindow {
+                values,
+                times,
+                ..Default::default()
+            }),
+        }
+    }
+
+    #[test]
+    fn domains() {
+        let s = series(vec![1.0, 3.0, 2.0], None);
+        assert_eq!(
+            full_x_domain(std::slice::from_ref(&s)),
+            Some(Domain { min: 0.0, max: 2.0 })
+        );
+        let y = full_y_domain(&[s]).unwrap();
+        assert!((y.min - 0.9).abs() < 1e-12 && (y.max - 3.1).abs() < 1e-12);
+        let flat = full_y_domain(&[series(vec![5.0, 5.0], None)]).unwrap();
+        assert!(flat.min < 5.0 && flat.max > 5.0);
+    }
+
+    #[test]
+    fn zoom_is_clamped() {
+        let x = Domain {
+            min: 0.0,
+            max: 100.0,
+        };
+        let y = Domain {
+            min: -1.0,
+            max: 1.0,
+        };
+        let mut c = ChartState::default();
+        c.sync(vec![1], Some(x), Some(y));
+        for _ in 0..20 {
+            c.zoom_in(x);
+        }
+        assert_eq!(c.visible_x_length, Some(1.0), "zoom in stops at 1%");
+        assert!((c.scroll_x - 49.5).abs() < 1e-9, "around the centre");
+        for _ in 0..20 {
+            c.zoom_out(x);
+        }
+        assert_eq!(c.visible_x(x), x);
+        c.zoom_by(1000.0, x, y, ZoomMode::XAndY);
+        assert!(c.visible_x_length.unwrap() >= 100.0 * MIN_ZOOM);
+        // Panning never leaves the data.
+        c.pan_x(-1e9, x);
+        assert!(c.visible_x(x).max <= 100.0 + 1e-9);
+        c.pan_y(1e9, y);
+        assert!(c.visible_y_range(y).max <= 1.0 + 1e-9);
+    }
+
+    #[test]
+    fn identity_change_resets_viewport() {
+        let x = Domain {
+            min: 0.0,
+            max: 10.0,
+        };
+        let mut c = ChartState::default();
+        c.sync(vec![1], Some(x), None);
+        c.zoom_in(x);
+        c.cursor_x = Some(3.0);
+        c.sync(vec![1], Some(x), None);
+        assert_eq!(c.visible_x_length, Some(5.0));
+        c.sync(vec![1, 2], Some(x), None);
+        assert_eq!((c.visible_x_length, c.cursor_x), (Some(10.0), None));
+    }
+
+    #[test]
+    fn interpolates_cursor_values() {
+        let s = series(vec![0.0, 10.0, 20.0], Some(vec![0.0, 0.5, 1.0]));
+        assert_eq!(s.y_at(0.25), Some(5.0));
+        assert_eq!(s.y_at(1.0), Some(20.0));
+        assert_eq!(s.y_at(1.5), None);
+    }
+
+    #[test]
+    fn decimation_keeps_extremes() {
+        let mut values = vec![0.0; 100_000];
+        values[54_321] = 9.0;
+        values[77_777] = -4.0;
+        let s = series(values, None);
+        let pts = decimate(
+            &s,
+            Domain {
+                min: 0.0,
+                max: 99_999.0,
+            },
+            500,
+        );
+        assert!(pts.len() <= 500 * 4 + 2);
+        assert!(pts.iter().any(|p| p.1 == 9.0) && pts.iter().any(|p| p.1 == -4.0));
+        assert!(pts.windows(2).all(|w| w[0].0 <= w[1].0));
+    }
+
+    #[test]
+    fn ticks_are_round() {
+        let labels: Vec<String> = nice_ticks(0.0, 1.0, 5)
+            .into_iter()
+            .map(|t| t.label)
+            .collect();
+        assert_eq!(labels, ["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"]);
+        let labels: Vec<String> = nice_ticks(-3.0, 12.0, 4)
+            .into_iter()
+            .map(|t| t.label)
+            .collect();
+        assert_eq!(labels, ["0", "5", "10"]);
+    }
+}

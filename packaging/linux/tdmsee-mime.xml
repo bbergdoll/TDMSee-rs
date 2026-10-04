@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Teaches the desktop what a .tdms file is, so file managers offer TDMSee for it. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-tdms">
+    <comment>NI TDMS data file</comment>
+    <magic priority="50">
+      <match type="string" value="TDSm" offset="0"/>
+    </magic>
+    <glob pattern="*.tdms"/>
+  </mime-type>
+</mime-info>

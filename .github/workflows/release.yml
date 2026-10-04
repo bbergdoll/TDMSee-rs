@@ -1,0 +1,77 @@
+name: Release
+
+# Push a tag such as v0.1.0 to build TDMSee for every platform and attach the
+# archives to a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Install GPUI build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libvulkan-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev libfreetype-dev
+      - name: Build
+        run: cargo build --release --workspace --target ${{ matrix.target }}
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          name="tdmsee-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          cp target/${{ matrix.target }}/release/tdmsee target/${{ matrix.target }}/release/tdmsee-gui "dist/$name/"
+          cp README.md LICENSE "dist/$name/"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            cp packaging/linux/tdmsee.desktop "dist/$name/"
+            cp crates/tdmsee-gui/assets/icons/icon_256.png "dist/$name/tdmsee.png"
+          fi
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - name: Bundle macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cargo install cargo-bundle --locked
+          cargo bundle --release -p tdmsee-gui --target ${{ matrix.target }}
+          app_dir="target/${{ matrix.target }}/release/bundle/osx"
+          ditto -c -k --keepParent "$app_dir/TDMSee.app" "dist/TDMSee-${GITHUB_REF_NAME}-${{ matrix.target }}.app.zip"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "tdmsee-$env:GITHUB_REF_NAME-${{ matrix.target }}"
+          New-Item -ItemType Directory -Force "dist/$name" | Out-Null
+          Copy-Item target/${{ matrix.target }}/release/tdmsee.exe, target/${{ matrix.target }}/release/tdmsee-gui.exe, README.md, LICENSE "dist/$name/"
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.zip

@@ -19,11 +19,45 @@ serde.workspace = true
 serde_json.workspace = true
 unicode-segmentation = "1"
 
-# `cargo bundle --release -p tdmsee-gui` builds TDMSee.app (macOS) or a .deb (Linux).
+# Run `cargo bundle --release` from this directory to build TDMSee.app (macOS) or a
+# .deb and AppImage (Linux). cargo-bundle runs a plain `cargo build` and ignores
+# `-p`, so from the workspace root it would build only the default members.
+# Written for cargo-bundle 0.12, where platform settings live in nested tables.
 [package.metadata.bundle]
 name = "TDMSee"
 identifier = "io.github.bbergdoll.tdmsee"
 icon = ["assets/icons/icon_32.png", "assets/icons/icon_128.png", "assets/icons/icon_256.png", "assets/icons/icon_512.png", "assets/icons/icon_1024.png"]
 category = "public.app-category.developer-tools"
 short_description = "Viewer for National Instruments TDMS files"
-osx_minimum_system_version = "11.0"
+
+[package.metadata.bundle.osx]
+minimum_system_version = "11.0"
+# Registers .tdms files, so Finder offers TDMSee for them and a double-click opens one.
+info_plist_exts = ["assets/macos/tdms-document-type.plist"]
+
+[package.metadata.bundle.linux]
+mime_types = ["application/x-tdms"]
+exec_args = "%f"
+
+# `cargo generate-rpm -p crates/tdmsee-gui` packages the app and the CLI as one RPM
+# (Fedora, RHEL, openSUSE) after `cargo build --release -p tdmsee-gui -p tdmsee-cli`.
+# cargo-bundle cannot do this: its RPM output is not implemented.
+[package.metadata.generate-rpm]
+name = "tdmsee"
+summary = "Viewer and command line tool for National Instruments TDMS files"
+assets = [
+    { source = "target/release/tdmsee-gui", dest = "/usr/bin/tdmsee-gui", mode = "755" },
+    { source = "target/release/tdmsee", dest = "/usr/bin/tdmsee", mode = "755" },
+    { source = "../../packaging/linux/tdmsee.desktop", dest = "/usr/share/applications/tdmsee.desktop", mode = "644" },
+    { source = "../../packaging/linux/tdmsee-mime.xml", dest = "/usr/share/mime/packages/tdmsee.xml", mode = "644" },
+    { source = "assets/icons/icon_32.png", dest = "/usr/share/icons/hicolor/32x32/apps/tdmsee.png", mode = "644" },
+    { source = "assets/icons/icon_128.png", dest = "/usr/share/icons/hicolor/128x128/apps/tdmsee.png", mode = "644" },
+    { source = "assets/icons/icon_256.png", dest = "/usr/share/icons/hicolor/256x256/apps/tdmsee.png", mode = "644" },
+    { source = "assets/icons/icon_512.png", dest = "/usr/share/icons/hicolor/512x512/apps/tdmsee.png", mode = "644" },
+    { source = "../../README.md", dest = "/usr/share/doc/tdmsee/README.md", mode = "644", doc = true },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/tdmsee/LICENSE", mode = "644", doc = true },
+]
+
+# GPUI loads Vulkan at runtime, which the automatic library scan cannot see.
+[package.metadata.generate-rpm.requires]
+vulkan-loader = "*"

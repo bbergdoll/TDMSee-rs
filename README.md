@@ -25,7 +25,7 @@ TDMS reader.
 | `crates/tdmsee-gui` | `tdmsee-gui`, the desktop app |
 | `testdata/` | Sample files used by the tests |
 | `scripts/make_test_tdms.py` | Regenerates `testdata/TDMSee Test Coverage.tdms` |
-| `packaging/` | Linux desktop entry |
+| `packaging/` | Linux desktop entry and `.tdms` MIME type |
 
 ## Building
 
@@ -41,8 +41,17 @@ The binaries end up in `target/release/` as `tdmsee` (CLI) and `tdmsee-gui` (app
 `cargo build` on its own builds only the reader and the CLI. Those need nothing beyond
 Rust. The app needs a little more, depending on the platform:
 
-- **macOS**: Xcode (for the Metal shader compiler). `cargo install cargo-bundle` and
-  then `cargo bundle --release -p tdmsee-gui` produces `TDMSee.app`.
+- **macOS**: Xcode (for the Metal shader compiler). To build `TDMSee.app`, install
+  cargo-bundle (0.12 or newer) and run it from the app's crate directory:
+
+  ```sh
+  cargo install cargo-bundle
+  cd crates/tdmsee-gui && cargo bundle --release
+  ```
+
+  The app lands in `target/release/bundle/osx/TDMSee.app` and registers itself for
+  `.tdms` files, so Finder can open them with it. The same command on Linux produces a
+  `.deb` and an AppImage.
 - **Windows**: the MSVC toolchain (Visual Studio Build Tools with "Desktop development
   with C++").
 - **Linux**: a Vulkan driver at runtime, and these development packages to build
@@ -53,10 +62,36 @@ Rust. The app needs a little more, depending on the platform:
     libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev libfreetype-dev
   ```
 
+  On Fedora the equivalents are:
+
+  ```sh
+  sudo dnf install libxkbcommon-devel libxkbcommon-x11-devel wayland-devel \
+    vulkan-loader-devel libxcb-devel fontconfig-devel freetype-devel
+  ```
+
   `packaging/linux/tdmsee.desktop` adds TDMSee to the application menu.
 
+### Linux packages
+
+- **`.rpm`** (Fedora, RHEL, openSUSE): one `tdmsee` package with the app, the CLI, the
+  menu entry, icons and the `.tdms` file type, built with
+  [cargo-generate-rpm](https://github.com/cat-in-136/cargo-generate-rpm):
+
+  ```sh
+  cargo install cargo-generate-rpm
+  cargo build --release -p tdmsee-gui -p tdmsee-cli
+  cargo generate-rpm -p crates/tdmsee-gui
+  sudo dnf install ./target/generate-rpm/tdmsee-*.rpm
+  ```
+
+  Have the `rpm` package installed when generating (it is on Fedora already) so the
+  package's library dependencies come from rpm's own scanner. The package needs a glibc
+  at least as new as the build machine's, so build on the oldest Fedora you target.
+- **`.deb` and AppImage**: `cd crates/tdmsee-gui && cargo bundle --release`.
+
 Tagging a commit `v*` runs `.github/workflows/release.yml`, which attaches builds for
-Linux, Windows and macOS (Apple silicon and Intel) to a GitHub release.
+Linux (archive and `.rpm`), Windows and macOS (Apple silicon and Intel) to a GitHub
+release.
 
 ## Using TDMSee
 

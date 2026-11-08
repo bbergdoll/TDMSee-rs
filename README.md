@@ -127,17 +127,31 @@ The **Table / Graph** control switches between a table of the selected channels 
 plot of them. String channels show their text and timestamps show
 `yyyy-MM-dd HH:mm:ss.SSS` (UTC). Numbers show six decimals.
 
-In the graph:
+In the graph, the **Zoom** and **Pan** buttons choose what the pointer does on the
+plot.
 
-- Drag across the plot to zoom into that region. **Zoom Mode** decides whether a zoom
-  affects only the x-axis or both axes.
-- Scroll to pan: horizontal scrolling moves along x, vertical scrolling along y. Hold
-  ⌘ (macOS) or Ctrl while scrolling to zoom.
-- Zoom In (⌘=/Ctrl+=), Zoom Out (⌘−/Ctrl+−) and Reset (⌘0/Ctrl+0) are also in the
-  graph header.
+- **Zoom tool** (crosshair pointer):
+  - Drag a rectangle to zoom into it.
+  - Click to zoom in or out by 2× around the clicked point. The magnifier toggle next
+    to the tool buttons chooses in or out; holding Alt (Option on macOS) while clicking
+    does the opposite. Some Linux desktops reserve Alt+click for moving windows, so
+    there use the toggle.
+  - Scroll to zoom in and out around the pointer.
+- **Pan tool** (hand pointer):
+  - Drag to move the view in any direction.
+  - Scroll to move along the x-axis.
+- With either tool, holding ⌘ (macOS) or Ctrl while scrolling zooms around the pointer.
+  Trackpad two-finger scrolling works the same way as a wheel, and on Windows a
+  touchpad pinch zooms, since Windows reports pinches as Ctrl+scroll. GPUI does not
+  yet deliver pinch gestures on macOS or Linux.
+- **Zoom Axes** decides whether zooming changes only the x-axis or both axes.
+- **Reset** (⌘0/Ctrl+0) returns to the whole read window. Zoom In (⌘=/Ctrl+=) and Zoom
+  Out (⌘−/Ctrl+−) zoom around the centre.
 - **Chart Style** draws each series as Line, Points, or Line + Points.
 - **Cursor** turns on a readout that follows the pointer and shows each series'
-  interpolated value. Clicking also places it.
+  interpolated value.
+
+The tool, zoom direction and Zoom Axes choice are remembered between launches.
 
 ### The read window
 
@@ -289,7 +303,8 @@ The Rust version keeps the Swift app's features and behaviour, with these differ
 - The table shows timestamps as formatted text, as the Swift README described.
 - CSV fields that contain commas, quotes or line breaks are quoted.
 - Extended-precision values are converted rather than shown as 0.
-- Pinch-to-zoom becomes Mod+scroll, and the cursor readout follows the pointer as the
+- The graph has Zoom and Pan tools in place of drag-to-zoom plus scroll-to-pan, and
+  pinch-to-zoom becomes Mod+scroll. The cursor readout follows the pointer as the
   Swift help page describes.
 - Windows and Linux have no native menu bar in GPUI, so Open Recent and About are also
   in the toolbar there. Help opens this guide.

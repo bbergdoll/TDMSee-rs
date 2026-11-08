@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag such as v0.1.0 to build TDMSee for every platform and attach the
-# archives to a GitHub release.
+# archives, the macOS app, and the Linux .deb and .rpm to a GitHub release.
 on:
   push:
     tags: ["v*"]
@@ -62,13 +62,22 @@ jobs:
           sudo apt-get install -y rpm
           cargo install cargo-generate-rpm --locked
           cargo generate-rpm -p crates/tdmsee-gui --target ${{ matrix.target }} -o dist/
+      - name: Build Debian package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo install cargo-bundle --locked
+          # cargo-bundle ignores -p and builds the crate in the current directory.
+          (cd crates/tdmsee-gui && cargo bundle --release --format deb --target ${{ matrix.target }})
+          cp target/${{ matrix.target }}/release/bundle/deb/*.deb dist/
       - name: Bundle macOS app
         if: runner.os == 'macOS'
         shell: bash
         run: |
           cargo install cargo-bundle --locked
           # cargo-bundle ignores -p and builds the crate in the current directory.
-          (cd crates/tdmsee-gui && cargo bundle --release --target ${{ matrix.target }})
+          # Only the .app: the default also builds a .dmg with hdiutil, which is flaky on CI.
+          (cd crates/tdmsee-gui && cargo bundle --release --format osx --target ${{ matrix.target }})
           app_dir="target/${{ matrix.target }}/release/bundle/osx"
           ditto -c -k --keepParent "$app_dir/TDMSee.app" "dist/TDMSee-${GITHUB_REF_NAME}-${{ matrix.target }}.app.zip"
       - name: Package (Windows)
@@ -85,3 +94,4 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/*.rpm
+            dist/*.deb

@@ -90,7 +90,7 @@ Rust. The app needs a little more, depending on the platform:
 - **`.deb` and AppImage**: `cd crates/tdmsee-gui && cargo bundle --release`.
 
 Tagging a commit `v*` runs `.github/workflows/release.yml`, which attaches builds for
-Linux (archive and `.rpm`), Windows and macOS (Apple silicon and Intel) to a GitHub
+Linux (archive, `.deb` and `.rpm`), Windows and macOS (Apple silicon and Intel) to a GitHub
 release.
 
 ## Using TDMSee

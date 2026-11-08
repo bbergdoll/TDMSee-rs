@@ -5,7 +5,7 @@ use gpui::{div, prelude::*, px, uniform_list, Context, IntoElement};
 
 use crate::app::AppView;
 use crate::icons::{icon, Icon};
-use crate::scrollbar::vertical_scrollbar;
+use crate::scrollbar::{scrollbar, Axis, GUTTER};
 use crate::theme::Theme;
 use crate::ui::{button, divider, label};
 
@@ -131,14 +131,30 @@ impl AppView {
             );
         } else {
             let handle = self.sidebar_scroll.0.borrow().base_handle.clone();
-            panel = panel.child(div().relative().flex_1().min_h_0().child(list).child(
-                vertical_scrollbar(
-                    "channels-scrollbar",
-                    handle,
-                    self.sidebar_scrollbar_drag.clone(),
-                    theme,
-                ),
-            ));
+            // The list stops short of a gutter on the right, which the scrollbar
+            // sits in, so channel names and units never run under it.
+            panel = panel.child(
+                div()
+                    .group("channel-list")
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .pr(px(GUTTER))
+                    .child(list)
+                    .child(
+                        scrollbar(
+                            "channels-scrollbar",
+                            "channel-list",
+                            Axis::Vertical,
+                            handle,
+                            self.sidebar_scrollbar_drag.clone(),
+                            theme,
+                        )
+                        .top_0()
+                        .bottom_0()
+                        .right(px(2.)),
+                    ),
+            );
         }
 
         panel.child(divider(theme)).child(

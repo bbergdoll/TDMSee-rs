@@ -8,6 +8,7 @@ use tdms::format::fixed;
 
 use crate::app::{AppView, Popup};
 use crate::icons::Icon;
+use crate::scrollbar::{can_scroll, scrollbar, Axis, GUTTER};
 use crate::state::ViewMode;
 use crate::theme::{with_alpha, Theme};
 use crate::ui::{button, divider, enabled, icon_button, label};
@@ -15,6 +16,8 @@ use crate::ui::{button, divider, enabled, icon_button, label};
 const INDEX_WIDTH: f32 = 96.;
 const COLUMN_WIDTH: f32 = 176.;
 const TABLE_ROW_HEIGHT: f32 = 22.;
+/// Fixed so the table's vertical scrollbar can start just below it.
+const TABLE_HEADER_HEIGHT: f32 = 76.;
 /// A window can be a millionth of the file; keep it visible and grabbable anyway.
 const MIN_SCRUBBER_WINDOW: f32 = 8.;
 
@@ -192,13 +195,19 @@ impl AppView {
             .unwrap_or(0);
         let width = INDEX_WIDTH + COLUMN_WIDTH * channels.len() as f32;
 
-        let mut header = div().flex().flex_none().py(px(6.)).bg(theme.panel).child(
-            div()
-                .w(px(INDEX_WIDTH))
-                .px(px(8.))
-                .text_size(px(12.))
-                .child("Index"),
-        );
+        let mut header = div()
+            .flex()
+            .flex_none()
+            .h(px(TABLE_HEADER_HEIGHT))
+            .py(px(6.))
+            .bg(theme.panel)
+            .child(
+                div()
+                    .w(px(INDEX_WIDTH))
+                    .px(px(8.))
+                    .text_size(px(12.))
+                    .child("Index"),
+            );
         for c in &channels {
             // Group above the channel name: names are only unique within a group.
             header = header.child(
@@ -275,21 +284,65 @@ impl AppView {
         .flex_1();
 
         // Header and rows share one horizontal scroll, so they cannot drift apart.
+        // The scrollbars sit outside it, in gutters the content never enters: the
+        // vertical one beside the rows, the horizontal one along the bottom when the
+        // columns are wider than the view.
+        let horizontal = self.table_hscroll.clone();
+        let wide = can_scroll(&horizontal, Axis::Horizontal);
+        let rows = self.table_scroll.0.borrow().base_handle.clone();
+        let bottom_gutter = if wide { GUTTER } else { 0. };
         div()
-            .id("table-scroll")
+            .group("data-table")
+            .relative()
             .flex_1()
             .min_h_0()
-            .overflow_x_scroll()
+            .pr(px(GUTTER))
+            .pb(px(bottom_gutter))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .h_full()
-                    .w(px(width.max(400.)))
-                    .child(header)
-                    .child(divider(theme))
-                    .child(list),
+                    .id("table-scroll")
+                    .size_full()
+                    .overflow_x_scroll()
+                    .track_scroll(&horizontal)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .h_full()
+                            .w(px(width.max(400.)))
+                            .child(header)
+                            .child(divider(theme))
+                            .child(list),
+                    ),
             )
+            .child(
+                scrollbar(
+                    "table-rows-scrollbar",
+                    "data-table",
+                    Axis::Vertical,
+                    rows,
+                    self.table_vbar_drag.clone(),
+                    theme,
+                )
+                .top(px(TABLE_HEADER_HEIGHT + 1.))
+                .bottom(px(bottom_gutter))
+                .right(px(2.)),
+            )
+            .when(wide, |el| {
+                el.child(
+                    scrollbar(
+                        "table-columns-scrollbar",
+                        "data-table",
+                        Axis::Horizontal,
+                        horizontal,
+                        self.table_hbar_drag.clone(),
+                        theme,
+                    )
+                    .left_0()
+                    .right(px(GUTTER))
+                    .bottom(px(2.)),
+                )
+            })
     }
 
     // MARK: read window bar

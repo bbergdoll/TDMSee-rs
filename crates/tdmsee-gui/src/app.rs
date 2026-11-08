@@ -17,7 +17,7 @@ use gpui::{
 use tdms::{ChannelId, ChannelModel, FileModel, TdmsReader, BACKGROUND_SLICE};
 
 use crate::chart::{self, ChartState, Series};
-use crate::settings::{ChartStyle, Settings, ZoomMode};
+use crate::settings::{ChartStyle, ChartTool, Settings, ZoomDirection, ZoomMode};
 use crate::state::{AppState, ViewMode};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
@@ -46,6 +46,8 @@ actions!(
         ChartStyleLineAndPoints,
         ZoomModeXOnly,
         ZoomModeXAndY,
+        ZoomTool,
+        PanTool,
         ClearRecent,
         AddTab,
         About,
@@ -649,6 +651,22 @@ impl AppView {
         cx.notify();
     }
 
+    /// Chooses what dragging on the plot does. Any drag in progress is dropped.
+    pub fn set_chart_tool(&mut self, tool: ChartTool, cx: &mut Context<Self>) {
+        self.settings.chart_tool = tool;
+        self.settings.save();
+        self.chart.drag_start = None;
+        self.chart.drag_current = None;
+        self.chart.pan_start = None;
+        cx.notify();
+    }
+
+    pub fn set_zoom_direction(&mut self, direction: ZoomDirection, cx: &mut Context<Self>) {
+        self.settings.zoom_direction = direction;
+        self.settings.save();
+        cx.notify();
+    }
+
     pub fn set_zoom_mode(&mut self, mode: ZoomMode, cx: &mut Context<Self>) {
         self.settings.zoom_mode = mode;
         self.settings.save();
@@ -780,6 +798,9 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
             items: vec![
                 MenuItem::action("Table", ShowTable),
                 MenuItem::action("Graph", ShowGraph),
+                MenuItem::separator(),
+                MenuItem::action("Zoom Tool", ZoomTool),
+                MenuItem::action("Pan Tool", PanTool),
                 MenuItem::separator(),
                 MenuItem::action("Zoom In", ZoomIn),
                 MenuItem::action("Zoom Out", ZoomOut),

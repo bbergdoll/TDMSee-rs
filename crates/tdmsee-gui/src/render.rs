@@ -8,10 +8,12 @@ use tdms::format::byte_count;
 
 use crate::app::*;
 use crate::icons::{icon, Icon};
-use crate::settings::{ChartStyle, ZoomMode};
+use crate::settings::{ChartStyle, ChartTool, ZoomMode};
 use crate::state::{ViewMode, SIZE_PRESETS};
 use crate::theme::Theme;
-use crate::ui::{button, divider, enabled, icon_button, label, menu_item, menu_panel};
+use crate::ui::{
+    button, divider, enabled, icon_button, label, menu_item, menu_panel, segment, segmented,
+};
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -80,6 +82,12 @@ impl Render for AppView {
             .on_action(cx.listener(|this, _: &ChartStyleLineAndPoints, _, cx| {
                 this.set_chart_style(ChartStyle::LineAndPoints, cx)
             }))
+            .on_action(
+                cx.listener(|this, _: &ZoomTool, _, cx| this.set_chart_tool(ChartTool::Zoom, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &PanTool, _, cx| this.set_chart_tool(ChartTool::Pan, cx)),
+            )
             .on_action(cx.listener(|this, _: &ZoomModeXOnly, _, cx| {
                 this.set_zoom_mode(ZoomMode::XAxisOnly, cx)
             }))
@@ -133,27 +141,6 @@ impl AppView {
     fn render_toolbar(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let has_file = self.file().is_some();
         let view_mode = self.state.view_mode();
-        let segment = |id: &'static str, text: &'static str, active: bool, theme: &Theme| {
-            let (bg, fg) = if active {
-                (theme.background, theme.text)
-            } else {
-                (theme.control, theme.muted)
-            };
-            div()
-                .id(id)
-                .px(px(14.))
-                .h(px(20.))
-                .flex()
-                .items_center()
-                .rounded(px(4.))
-                .text_size(px(12.))
-                .bg(bg)
-                .text_color(fg)
-                .when(active, |el| el.shadow_sm())
-                .cursor_pointer()
-                .child(text)
-        };
-
         div()
             .flex()
             .flex_none()
@@ -193,21 +180,20 @@ impl AppView {
             .child(div().flex_1())
             .when(has_file, |el| {
                 el.child(
-                    div()
-                        .flex()
-                        .gap(px(2.))
-                        .p(px(2.))
-                        .rounded(px(6.))
-                        .bg(theme.control)
+                    segmented(theme)
                         .child(
-                            segment("table", "Table", view_mode == ViewMode::Table, theme)
+                            segment("table", view_mode == ViewMode::Table, theme)
+                                .px(px(14.))
+                                .child("Table")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.state.set_view_mode(ViewMode::Table);
                                     cx.notify();
                                 })),
                         )
                         .child(
-                            segment("graph", "Graph", view_mode == ViewMode::Graph, theme)
+                            segment("graph", view_mode == ViewMode::Graph, theme)
+                                .px(px(14.))
+                                .child("Graph")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.state.set_view_mode(ViewMode::Graph);
                                     cx.notify();

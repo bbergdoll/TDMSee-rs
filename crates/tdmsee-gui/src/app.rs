@@ -135,6 +135,8 @@ pub struct AppView {
     pub scrubber_bounds: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>,
     pub table_scroll: UniformListScrollHandle,
     pub sidebar_scroll: UniformListScrollHandle,
+    /// Where the channel list's scrollbar thumb was grabbed, while dragging it.
+    pub sidebar_scrollbar_drag: std::rc::Rc<std::cell::Cell<Option<f32>>>,
     pub focus_handle: FocusHandle,
     pub window_title: String,
     load_task: Option<Task<()>>,
@@ -219,6 +221,7 @@ impl AppView {
             scrubber_bounds: Default::default(),
             table_scroll: UniformListScrollHandle::new(),
             sidebar_scroll: UniformListScrollHandle::new(),
+            sidebar_scrollbar_drag: Default::default(),
             focus_handle: cx.focus_handle(),
             window_title: String::new(),
             load_task: None,

@@ -1,7 +1,18 @@
 name: Release
 
-# Push a tag such as v0.1.0 to build TDMSee for every platform and attach the
+# Push a tag such as v0.1.2 to build TDMSee for every platform and attach the
 # archives, the macOS app, and the Linux .deb and .rpm to a GitHub release.
+# The tag must match the version in Cargo.toml.
+#
+# The macOS app is signed with a Developer ID certificate and notarized when these
+# repository secrets are set (see "Signing the macOS app" in the README):
+#   MACOS_CERTIFICATE_P12_BASE64  the Developer ID Application certificate and key,
+#                                 exported as .p12 and base64-encoded
+#   MACOS_CERTIFICATE_PASSWORD    the .p12 export password
+#   NOTARY_APPLE_ID               the Apple ID used for notarization
+#   NOTARY_TEAM_ID                the 10-character Apple Developer team ID
+#   NOTARY_PASSWORD               an app-specific password for that Apple ID
+# Without them the macOS build is published unsigned, with a warning.
 on:
   push:
     tags: ["v*"]
@@ -24,11 +35,17 @@ jobs:
             target: x86_64-pc-windows-msvc
           - os: macos-latest
             target: aarch64-apple-darwin
-          - os: macos-latest
-            target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+      - name: Check the tag matches the version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml. Bump the version, or tag v$version."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -41,18 +58,17 @@ jobs:
             libvulkan-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev libfreetype-dev
       - name: Build
         run: cargo build --release --workspace --target ${{ matrix.target }}
-      - name: Package (Unix)
-        if: runner.os != 'Windows'
+
+      # Linux: archive, .rpm and .deb.
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           name="tdmsee-${GITHUB_REF_NAME}-${{ matrix.target }}"
           mkdir -p "dist/$name"
           cp target/${{ matrix.target }}/release/tdmsee target/${{ matrix.target }}/release/tdmsee-gui "dist/$name/"
-          cp README.md LICENSE "dist/$name/"
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            cp packaging/linux/tdmsee.desktop "dist/$name/"
-            cp crates/tdmsee-gui/assets/icons/icon_256.png "dist/$name/tdmsee.png"
-          fi
+          cp README.md LICENSE packaging/linux/tdmsee.desktop "dist/$name/"
+          cp crates/tdmsee-gui/assets/icons/icon_256.png "dist/$name/tdmsee.png"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
       - name: Build RPM
         if: runner.os == 'Linux'
@@ -70,6 +86,8 @@ jobs:
           # cargo-bundle ignores -p and builds the crate in the current directory.
           (cd crates/tdmsee-gui && cargo bundle --release --format deb --target ${{ matrix.target }})
           cp target/${{ matrix.target }}/release/bundle/deb/*.deb dist/
+
+      # macOS: TDMSee.app, signed and notarized when the secrets are set, and the CLI.
       - name: Bundle macOS app
         if: runner.os == 'macOS'
         shell: bash
@@ -78,8 +96,65 @@ jobs:
           # cargo-bundle ignores -p and builds the crate in the current directory.
           # Only the .app: the default also builds a .dmg with hdiutil, which is flaky on CI.
           (cd crates/tdmsee-gui && cargo bundle --release --format osx --target ${{ matrix.target }})
-          app_dir="target/${{ matrix.target }}/release/bundle/osx"
-          ditto -c -k --keepParent "$app_dir/TDMSee.app" "dist/TDMSee-${GITHUB_REF_NAME}-${{ matrix.target }}.app.zip"
+      - name: Import the signing certificate
+        id: certificate
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE_P12_BASE64" ]; then
+            echo "::warning::MACOS_CERTIFICATE_P12_BASE64 is not set: the macOS app will be unsigned and other Macs will refuse to open it. See \"Signing the macOS app\" in the README."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -base64 24)
+          echo "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          # Let codesign use the key without a prompt, and search this keychain.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            -k "$keychain_password" "$keychain" > /dev/null
+          # The existing keychain list is split into one argument per keychain on purpose.
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Sign and notarize
+        if: runner.os == 'macOS' && steps.certificate.outputs.signed == 'true'
+        shell: bash
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          scripts/macos-sign.sh \
+            "target/${{ matrix.target }}/release/bundle/osx/TDMSee.app" \
+            "target/${{ matrix.target }}/release/tdmsee"
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          suffix=""
+          if [ "${{ steps.certificate.outputs.signed }}" != "true" ]; then suffix="-unsigned"; fi
+          mkdir -p dist
+          ditto -c -k --keepParent "target/${{ matrix.target }}/release/bundle/osx/TDMSee.app" \
+            "dist/TDMSee-${GITHUB_REF_NAME}-macos-arm64${suffix}.zip"
+          # The command line tool, for those who want it on their PATH.
+          name="tdmsee-${GITHUB_REF_NAME}-${{ matrix.target }}${suffix}"
+          mkdir -p "dist/$name"
+          cp target/${{ matrix.target }}/release/tdmsee README.md LICENSE "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+      - name: Remove the signing keychain
+        if: always() && runner.os == 'macOS' && steps.certificate.outputs.signed == 'true'
+        shell: bash
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

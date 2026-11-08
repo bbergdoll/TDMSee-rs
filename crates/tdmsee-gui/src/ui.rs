@@ -126,3 +126,36 @@ pub fn detail_row(
                 .child(value.into()),
         )
 }
+
+/// A segmented control: a row of mutually exclusive options.
+pub fn segmented(theme: &Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .gap(px(2.))
+        .p(px(2.))
+        .rounded(px(6.))
+        .bg(theme.control)
+}
+
+/// One option of a [`segmented`] control; the active one is raised.
+pub fn segment(id: impl Into<ElementId>, active: bool, theme: &Theme) -> Stateful<Div> {
+    let (bg, fg) = if active {
+        (theme.background, theme.text)
+    } else {
+        (theme.control, theme.muted)
+    };
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .px(px(10.))
+        .h(px(20.))
+        .rounded(px(4.))
+        .text_size(px(12.))
+        .bg(bg)
+        .text_color(fg)
+        .when(active, |el| el.shadow_sm())
+        .cursor_pointer()
+}

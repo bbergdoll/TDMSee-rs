@@ -157,14 +157,26 @@ pub fn normalized(lower: f64, upper: f64, fallback: Domain) -> Domain {
     Domain { min: lo, max: hi }
 }
 
+/// Where a pan drag began, so the view tracks the pointer exactly rather than
+/// accumulating rounding error over many small moves.
+#[derive(Clone, Copy, Debug)]
+pub struct PanStart {
+    pub position: Point<Pixels>,
+    pub scroll_x: f64,
+    pub visible_y: Option<Domain>,
+}
+
 #[derive(Default)]
 pub struct ChartState {
     pub visible_x_length: Option<f64>,
     pub scroll_x: f64,
     pub visible_y: Option<Domain>,
     pub cursor_x: Option<f64>,
+    /// Zoom tool: where the rubber band was pressed, and where it is now.
     pub drag_start: Option<Point<Pixels>>,
     pub drag_current: Option<Point<Pixels>>,
+    /// Pan tool: the view and pointer position when the drag began.
+    pub pan_start: Option<PanStart>,
     /// Where the plot area was last drawn, for converting pointer positions.
     pub plot_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// The plotted channels the viewport was set up for.
@@ -274,24 +286,6 @@ impl ChartState {
         self.clamp_scroll_x(x);
     }
 
-    /// Zooms by `scale` (>1 zooms in) around the window centre, as a pinch did.
-    pub fn zoom_by(&mut self, scale: f64, x: Domain, y: Domain, mode: ZoomMode) {
-        let scale = scale.clamp(0.25, 4.0);
-        let current = self.visible_x_length.unwrap_or(x.length());
-        let center = self.scroll_x + current * 0.5;
-        let length = (current / scale).clamp(x.length() * MIN_ZOOM, x.length());
-        self.visible_x_length = Some(length);
-        self.scroll_x = center - length * 0.5;
-        self.clamp_scroll_x(x);
-        if mode == ZoomMode::XAndY {
-            let v = self.visible_y.unwrap_or(y);
-            let span = (v.length() / scale).clamp(y.length() * MIN_ZOOM, y.length());
-            let mid = (v.min + v.max) * 0.5;
-            self.visible_y = Some(normalized(mid - span * 0.5, mid + span * 0.5, y));
-            self.clamp_y(y);
-        }
-    }
-
     /// Value under a pointer position, from the last drawn plot area.
     pub fn value_at(&self, position: Point<Pixels>, x: Domain, y: Domain) -> Option<(f64, f64)> {
         let plot = self.plot_bounds.get()?;
@@ -324,20 +318,82 @@ impl ChartState {
         }
     }
 
-    /// Pans x from a horizontal scroll of `dx` points.
-    pub fn pan_x(&mut self, dx: f64, x: Domain) {
-        let length = self.visible_x_length.unwrap_or(x.length());
-        if length >= x.length() {
-            return; // the whole extent is already on screen
+    /// Where a pointer position falls in the last drawn plot area, as fractions
+    /// from its left and top edges, clamped to the plot.
+    pub fn fraction_at(&self, position: Point<Pixels>) -> Option<(f64, f64)> {
+        let plot = self.plot_bounds.get()?;
+        let fx = f32::from(position.x - plot.left()) / f32::from(plot.size.width);
+        let fy = f32::from(position.y - plot.top()) / f32::from(plot.size.height);
+        Some((f64::from(fx).clamp(0., 1.), f64::from(fy).clamp(0., 1.)))
+    }
+
+    /// Zooms by `factor` (above 1 zooms in, below 1 out), keeping the value at
+    /// plot fraction `(fx, fy)` where it is on screen: the point under a click or
+    /// the scroll wheel stays put. In x-only mode the y range is left alone.
+    pub fn zoom_at(
+        &mut self,
+        factor: f64,
+        (fx, fy): (f64, f64),
+        x: Domain,
+        y: Domain,
+        mode: ZoomMode,
+    ) {
+        if !factor.is_finite() || factor <= 0. {
+            return;
         }
-        self.scroll_x -= dx * length / 120.0;
+        let vx = self.visible_x(x);
+        let anchor_x = vx.min + fx * vx.length();
+        let length = (vx.length() / factor).clamp(x.length() * MIN_ZOOM, x.length());
+        self.visible_x_length = Some(length);
+        self.scroll_x = anchor_x - fx * length;
+        self.clamp_scroll_x(x);
+        if mode == ZoomMode::XAndY {
+            let vy = self.visible_y_range(y);
+            let anchor_y = vy.max - fy * vy.length();
+            let span = (vy.length() / factor).clamp(y.length() * MIN_ZOOM, y.length());
+            let max = anchor_y + fy * span;
+            self.visible_y = Some(normalized(max - span, max, y));
+            self.shift_y_within(0., y);
+        }
+    }
+
+    /// Starts a pan drag at `position`.
+    pub fn begin_pan(&mut self, position: Point<Pixels>) {
+        self.pan_start = Some(PanStart {
+            position,
+            scroll_x: self.scroll_x,
+            visible_y: self.visible_y,
+        });
+    }
+
+    /// Moves the view so the data under the pointer when the drag began follows
+    /// it, without leaving the data's extent.
+    pub fn pan_to(&mut self, position: Point<Pixels>, x: Domain, y: Domain) {
+        let (Some(start), Some(plot)) = (self.pan_start, self.plot_bounds.get()) else {
+            return;
+        };
+        let dx = f64::from(f32::from(position.x - start.position.x) / f32::from(plot.size.width));
+        let dy = f64::from(f32::from(position.y - start.position.y) / f32::from(plot.size.height));
+        let x_length = self.visible_x(x).length();
+        self.scroll_x = start.scroll_x - dx * x_length;
+        self.clamp_scroll_x(x);
+        self.visible_y = start.visible_y;
+        let y_span = self.visible_y_range(y).length();
+        // Dragging down shows higher values: screen y grows downwards.
+        self.shift_y_within(dy * y_span, y);
+    }
+
+    /// Moves the view along x by `fraction` of the visible width (positive moves
+    /// later in the data).
+    pub fn scroll_by(&mut self, fraction: f64, x: Domain) {
+        let length = self.visible_x(x).length();
+        self.scroll_x += fraction * length;
         self.clamp_scroll_x(x);
     }
 
-    /// Pans y from a vertical scroll of `dy` points.
-    pub fn pan_y(&mut self, dy: f64, y: Domain) {
+    /// Shifts the visible y range by `delta`, keeping it inside the data.
+    fn shift_y_within(&mut self, delta: f64, y: Domain) {
         let current = self.visible_y.unwrap_or(y);
-        let delta = dy * current.length().max(1e-12) / 120.0;
         let (mut lo, mut hi) = (current.min + delta, current.max + delta);
         if lo < y.min {
             hi += y.min - lo;
@@ -347,7 +403,7 @@ impl ChartState {
             lo -= hi - y.max;
             hi = y.max;
         }
-        self.visible_y = Some(normalized(lo, hi, y));
+        self.visible_y = Some(normalized(lo.max(y.min), hi.min(y.max), y));
     }
 }
 
@@ -675,13 +731,83 @@ mod tests {
             c.zoom_out(x);
         }
         assert_eq!(c.visible_x(x), x);
-        c.zoom_by(1000.0, x, y, ZoomMode::XAndY);
+        c.zoom_at(1000.0, (0.5, 0.5), x, y, ZoomMode::XAndY);
         assert!(c.visible_x_length.unwrap() >= 100.0 * MIN_ZOOM);
-        // Panning never leaves the data.
-        c.pan_x(-1e9, x);
-        assert!(c.visible_x(x).max <= 100.0 + 1e-9);
-        c.pan_y(1e9, y);
-        assert!(c.visible_y_range(y).max <= 1.0 + 1e-9);
+        // Scrolling never leaves the data.
+        c.scroll_by(1e9, x);
+        assert!((c.visible_x(x).max - 100.0).abs() < 1e-9);
+        c.scroll_by(-1e9, x);
+        assert!((c.visible_x(x).min - 0.0).abs() < 1e-9);
+    }
+
+    fn plotted_state() -> (ChartState, Domain, Domain) {
+        let x = Domain {
+            min: 0.0,
+            max: 100.0,
+        };
+        let y = Domain {
+            min: -10.0,
+            max: 10.0,
+        };
+        let mut c = ChartState::default();
+        c.sync(vec![1], Some(x), Some(y));
+        // A 200 x 100 px plot at the origin.
+        c.plot_bounds.set(Some(Bounds::new(
+            point(px(0.), px(0.)),
+            size(px(200.), px(100.)),
+        )));
+        (c, x, y)
+    }
+
+    #[test]
+    fn zoom_keeps_the_anchor_point_in_place() {
+        let (mut c, x, y) = plotted_state();
+        // Zoom in 2x at a quarter of the way across and three quarters down:
+        // data x = 25, y = -5 must stay at that spot.
+        c.zoom_at(2.0, (0.25, 0.75), x, y, ZoomMode::XAndY);
+        let (vx, vy) = (c.visible_x(x), c.visible_y_range(y));
+        assert!((vx.length() - 50.0).abs() < 1e-9 && (vy.length() - 10.0).abs() < 1e-9);
+        assert!((vx.min + 0.25 * vx.length() - 25.0).abs() < 1e-9);
+        assert!((vy.max - 0.75 * vy.length() - -5.0).abs() < 1e-9);
+        // Zooming back out returns to the full extent.
+        c.zoom_at(0.5, (0.25, 0.75), x, y, ZoomMode::XAndY);
+        assert_eq!((c.visible_x(x), c.visible_y_range(y)), (x, y));
+        // X-only mode leaves y alone.
+        c.zoom_at(4.0, (0.5, 0.5), x, y, ZoomMode::XAxisOnly);
+        assert_eq!((c.visible_x(x).length(), c.visible_y_range(y)), (25.0, y));
+    }
+
+    #[test]
+    fn pan_follows_the_pointer_and_stays_inside_the_data() {
+        // Pointer positions are f32 pixels, so compare to about 1e-6 of the range.
+        let (mut c, x, y) = plotted_state();
+        c.zoom_at(4.0, (0.5, 0.5), x, y, ZoomMode::XAndY); // x 37.5..62.5, y -2.5..2.5
+        c.begin_pan(point(px(100.), px(50.)));
+        // Dragging 40 px left (a fifth of the plot) moves 5 units later in x;
+        // dragging 20 px down (a fifth) shows values 1 unit higher.
+        c.pan_to(point(px(60.), px(70.)), x, y);
+        assert!((c.visible_x(x).min - 42.5).abs() < 1e-5);
+        assert!((c.visible_y_range(y).min - -1.5).abs() < 1e-5);
+        // Measured from where the drag began, not accumulated per move.
+        c.pan_to(point(px(100.), px(50.)), x, y);
+        assert!((c.visible_x(x).min - 37.5).abs() < 1e-5);
+        // A huge drag stops at the edge of the data.
+        c.pan_to(point(px(-1e6), px(1e6)), x, y);
+        assert!((c.visible_x(x).max - 100.0).abs() < 1e-5);
+        assert!((c.visible_y_range(y).max - 10.0).abs() < 1e-5);
+        c.pan_start = None;
+        c.scroll_by(-0.5, x);
+        assert!(
+            (c.visible_x(x).min - 62.5).abs() < 1e-5,
+            "scroll moves half a window"
+        );
+    }
+
+    #[test]
+    fn fraction_is_clamped_to_the_plot() {
+        let (c, _, _) = plotted_state();
+        assert_eq!(c.fraction_at(point(px(50.), px(25.))), Some((0.25, 0.25)));
+        assert_eq!(c.fraction_at(point(px(-10.), px(500.))), Some((0.0, 1.0)));
     }
 
     #[test]

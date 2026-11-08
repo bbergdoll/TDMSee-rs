@@ -21,6 +21,7 @@ pub enum Icon {
     ZoomIn,
     ZoomOut,
     Cursor,
+    Move,
 }
 
 pub fn icon(kind: Icon, color: Hsla, size: f32) -> impl IntoElement {
@@ -168,6 +169,15 @@ fn paint(kind: Icon, color: Hsla, b: Bounds<Pixels>, window: &mut gpui::Window) 
             stroke(window, &[(0.5, 0.1), (0.5, 0.9)], false);
             stroke(window, &[(0.3, 0.1), (0.7, 0.1)], false);
             stroke(window, &[(0.3, 0.9), (0.7, 0.9)], false);
+        }
+        Icon::Move => {
+            // Four-way arrows: the pan tool.
+            stroke(window, &[(0.5, 0.08), (0.5, 0.92)], false);
+            stroke(window, &[(0.08, 0.5), (0.92, 0.5)], false);
+            stroke(window, &[(0.36, 0.22), (0.5, 0.08), (0.64, 0.22)], false);
+            stroke(window, &[(0.36, 0.78), (0.5, 0.92), (0.64, 0.78)], false);
+            stroke(window, &[(0.22, 0.36), (0.08, 0.5), (0.22, 0.64)], false);
+            stroke(window, &[(0.78, 0.36), (0.92, 0.5), (0.78, 0.64)], false);
         }
     }
 }

@@ -23,6 +23,24 @@ impl ZoomMode {
     }
 }
 
+/// What pressing and dragging on the plot does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChartTool {
+    /// Drag a rectangle to zoom into it; click or scroll to zoom in steps.
+    #[default]
+    Zoom,
+    /// Drag to move the view; scroll to move along the x-axis.
+    Pan,
+}
+
+/// Which way a click zooms with the Zoom tool.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ZoomDirection {
+    #[default]
+    In,
+    Out,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChartStyle {
     #[default]
@@ -57,6 +75,8 @@ pub struct Settings {
     pub recent_files: Vec<PathBuf>,
     pub cursor_enabled: bool,
     pub zoom_mode: ZoomMode,
+    pub chart_tool: ChartTool,
+    pub zoom_direction: ZoomDirection,
     pub chart_style: ChartStyle,
     pub inspector_shown: bool,
 }
@@ -67,6 +87,8 @@ impl Default for Settings {
             recent_files: Vec::new(),
             cursor_enabled: false,
             zoom_mode: ZoomMode::XAndY,
+            chart_tool: ChartTool::Zoom,
+            zoom_direction: ZoomDirection::In,
             chart_style: ChartStyle::Line,
             inspector_shown: true,
         }

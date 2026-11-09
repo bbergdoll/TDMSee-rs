@@ -5,6 +5,7 @@ use gpui::{div, prelude::*, px, uniform_list, Context, IntoElement};
 
 use crate::app::AppView;
 use crate::icons::{icon, Icon};
+use crate::scrollbar::{scrollbar, Axis, GUTTER};
 use crate::theme::Theme;
 use crate::ui::{button, divider, label};
 
@@ -118,7 +119,7 @@ impl AppView {
             }),
         )
         .track_scroll(self.sidebar_scroll.clone())
-        .flex_1()
+        .size_full()
         .py(px(4.));
 
         if row_count == 0 {
@@ -129,7 +130,31 @@ impl AppView {
                     .child(label("No channels match the filter.", theme.muted)),
             );
         } else {
-            panel = panel.child(list);
+            let handle = self.sidebar_scroll.0.borrow().base_handle.clone();
+            // The list stops short of a gutter on the right, which the scrollbar
+            // sits in, so channel names and units never run under it.
+            panel = panel.child(
+                div()
+                    .group("channel-list")
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .pr(px(GUTTER))
+                    .child(list)
+                    .child(
+                        scrollbar(
+                            "channels-scrollbar",
+                            "channel-list",
+                            Axis::Vertical,
+                            handle,
+                            self.sidebar_scrollbar_drag.clone(),
+                            theme,
+                        )
+                        .top_0()
+                        .bottom_0()
+                        .right(px(2.)),
+                    ),
+            );
         }
 
         panel.child(divider(theme)).child(

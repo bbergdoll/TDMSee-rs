@@ -11,6 +11,7 @@ mod graph;
 mod icons;
 mod inspector;
 mod render;
+mod scrollbar;
 mod settings;
 mod sidebar;
 mod state;

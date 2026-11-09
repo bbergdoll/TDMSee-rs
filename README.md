@@ -89,9 +89,56 @@ Rust. The app needs a little more, depending on the platform:
   at least as new as the build machine's, so build on the oldest Fedora you target.
 - **`.deb` and AppImage**: `cd crates/tdmsee-gui && cargo bundle --release`.
 
-Tagging a commit `v*` runs `.github/workflows/release.yml`, which attaches builds for
-Linux (archive, `.deb` and `.rpm`), Windows and macOS (Apple silicon and Intel) to a GitHub
-release.
+### Releases
+
+To release, set the version in the workspace `Cargo.toml` (the app's About box and
+`tdmsee --version` read it), merge to `main`, then tag that commit with the same
+version and push the tag:
+
+```sh
+git tag -a v0.1.2 origin/main -m "TDMSee 0.1.2"
+git push origin v0.1.2
+```
+
+`.github/workflows/release.yml` then builds Linux (archive, `.deb` and `.rpm`), Windows
+and macOS (Apple silicon) and attaches them to a GitHub release. It stops if the tag
+does not match the version in `Cargo.toml`.
+
+### Signing the macOS app
+
+Other Macs only open apps signed with an Apple **Developer ID** certificate and
+notarized by Apple. The release workflow does both once you give it your credentials.
+This takes an Apple Developer Program membership.
+
+1. **Certificate.** In Xcode, Settings › Accounts › your team › Manage Certificates,
+   add a **Developer ID Application** certificate (or create one at
+   developer.apple.com › Certificates). In Keychain Access, find it under My
+   Certificates, right-click › Export, and save it as a `.p12` with a password.
+2. **App-specific password.** At account.apple.com › Sign-In and Security ›
+   App-Specific Passwords, create one for notarization.
+3. **Team ID.** The 10-character ID at developer.apple.com › Account › Membership.
+4. **GitHub secrets.** In the repository's Settings › Secrets and variables › Actions,
+   add:
+
+   | Secret | Value |
+   |---|---|
+   | `MACOS_CERTIFICATE_P12_BASE64` | output of `base64 -i DeveloperID.p12 \| pbcopy` |
+   | `MACOS_CERTIFICATE_PASSWORD` | the `.p12` export password |
+   | `NOTARY_APPLE_ID` | your Apple ID email |
+   | `NOTARY_TEAM_ID` | the team ID |
+   | `NOTARY_PASSWORD` | the app-specific password |
+
+The next tag then publishes a signed, notarized `TDMSee-<version>-macos-arm64.zip`.
+Without the secrets the macOS build is still published, named `…-unsigned`, with a
+warning in the run.
+
+To sign a build on your own Mac instead, with the certificate in your keychain:
+
+```sh
+xcrun notarytool store-credentials tdmsee-notary   # once: saves Apple ID, team ID, password
+cd crates/tdmsee-gui && cargo bundle --release --format osx && cd ../..
+NOTARY_PROFILE=tdmsee-notary scripts/macos-sign.sh target/release/bundle/osx/TDMSee.app
+```
 
 ## Using TDMSee
 

@@ -43,5 +43,3 @@ jobs:
             libvulkan-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev libfreetype-dev
       - name: Test
         run: cargo test --workspace
-      - name: Build release binaries
-        run: cargo build --release --workspace

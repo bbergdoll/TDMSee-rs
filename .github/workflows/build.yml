@@ -24,7 +24,7 @@ jobs:
             path: |
               target/release/tdmsee.exe
               target/release/tdmsee-gui.exe
-          - os: ubuntu-24.04
+          - os: ubuntu-latest
             artifact: tdmsee-linux-x64
             # Tarball with both binaries, the menu entry, MIME type and icon.
             path: tdmsee-linux-x64.tar.gz

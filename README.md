@@ -89,6 +89,14 @@ Rust. The app needs a little more, depending on the platform:
   at least as new as the build machine's, so build on the oldest Fedora you target.
 - **`.deb` and AppImage**: `cd crates/tdmsee-gui && cargo bundle --release`.
 
+### Development builds
+
+Every push to `main` (and every pull request) runs `.github/workflows/build.yml`, which
+builds Windows, Linux and macOS (Apple silicon) and keeps the results as artifacts on the
+workflow run (Actions → Build → the run → Artifacts): the Windows `.exe` files, a Linux
+tarball with both binaries, the menu entry and icon, and the macOS app (zipped) and CLI.
+These builds are unsigned.
+
 ### Releases
 
 To release, set the version in the workspace `Cargo.toml` (the app's About box and

@@ -1,0 +1,77 @@
+name: Build
+
+# Build TDMSee for every platform on each push to main and each pull request, and
+# keep the results as downloadable workflow artifacts (Actions → the run → Artifacts).
+# These builds are unsigned; tagged releases are built by release.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.artifact }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: tdmsee-windows-x64
+            path: |
+              target/release/tdmsee.exe
+              target/release/tdmsee-gui.exe
+          - os: ubuntu-latest
+            artifact: tdmsee-linux-x64
+            # Tarball with both binaries, the menu entry, MIME type and icon.
+            path: tdmsee-linux-x64.tar.gz
+          - os: macos-latest
+            artifact: tdmsee-macos-arm64
+            # TDMSee.app zipped with ditto so its permissions survive, and the CLI.
+            path: dist/
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libvulkan-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev libfreetype-dev \
+            desktop-file-utils
+      - run: cargo build --release --locked --workspace
+
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: |
+          desktop-file-validate packaging/linux/tdmsee.desktop
+          d=tdmsee-linux-x64
+          install -Dm755 target/release/tdmsee "$d/bin/tdmsee"
+          install -Dm755 target/release/tdmsee-gui "$d/bin/tdmsee-gui"
+          install -Dm644 packaging/linux/tdmsee.desktop "$d/share/applications/tdmsee.desktop"
+          install -Dm644 packaging/linux/tdmsee-mime.xml "$d/share/mime/packages/tdmsee.xml"
+          install -Dm644 crates/tdmsee-gui/assets/icons/icon_256.png \
+            "$d/share/icons/hicolor/256x256/apps/tdmsee.png"
+          cp LICENSE README.md "$d/"
+          tar czf "$d.tar.gz" "$d"
+
+      - name: Bundle the macOS app
+        if: runner.os == 'macOS'
+        run: |
+          cargo install cargo-bundle --locked
+          # cargo-bundle ignores -p and builds the crate in the current directory.
+          (cd crates/tdmsee-gui && cargo bundle --release --format osx)
+          mkdir -p dist
+          ditto -c -k --keepParent target/release/bundle/osx/TDMSee.app dist/TDMSee.app.zip
+          cp target/release/tdmsee dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error

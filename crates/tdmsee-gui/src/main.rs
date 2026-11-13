@@ -19,6 +19,7 @@ mod text_input;
 mod theme;
 mod ui;
 mod ui_tooltip;
+mod window_frame;
 
 use std::path::PathBuf;
 
@@ -60,6 +61,14 @@ fn main() {
             KeyBinding::new("secondary-q", Quit, None),
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
+        // Closing the window ends the app, except on macOS, where apps stay open.
+        #[cfg(not(target_os = "macos"))]
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
         cx.set_global(Theme::light());
         update_menus(&settings::Settings::load(), cx);
 
@@ -73,6 +82,12 @@ fn main() {
                         ..Default::default()
                     }),
                     app_id: Some("TDMSee".into()),
+                    // On Linux the app draws its own title bar (see window_frame).
+                    // Asking the compositor for one leaves the window frameless on
+                    // Wayland desktops that draw none, such as GNOME, and GPUI
+                    // cannot tell that apart from a compositor-drawn frame.
+                    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                    window_decorations: Some(gpui::WindowDecorations::Client),
                     // A channel table wants room; below this the panes start clipping.
                     window_min_size: Some(size(px(900.), px(600.))),
                     ..Default::default()

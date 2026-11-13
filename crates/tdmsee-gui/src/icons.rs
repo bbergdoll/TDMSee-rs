@@ -22,6 +22,9 @@ pub enum Icon {
     ZoomOut,
     Cursor,
     Move,
+    WindowMinimize,
+    WindowMaximize,
+    WindowRestore,
 }
 
 pub fn icon(kind: Icon, color: Hsla, size: f32) -> impl IntoElement {
@@ -120,6 +123,30 @@ fn paint(kind: Icon, color: Hsla, b: Bounds<Pixels>, window: &mut gpui::Window) 
         Icon::Close => {
             stroke(window, &[(0.25, 0.25), (0.75, 0.75)], false);
             stroke(window, &[(0.75, 0.25), (0.25, 0.75)], false);
+        }
+        Icon::WindowMinimize => stroke(window, &[(0.25, 0.55), (0.75, 0.55)], false),
+        Icon::WindowMaximize => stroke(
+            window,
+            &[(0.25, 0.25), (0.75, 0.25), (0.75, 0.75), (0.25, 0.75)],
+            true,
+        ),
+        Icon::WindowRestore => {
+            stroke(
+                window,
+                &[(0.22, 0.38), (0.62, 0.38), (0.62, 0.78), (0.22, 0.78)],
+                true,
+            );
+            stroke(
+                window,
+                &[
+                    (0.38, 0.38),
+                    (0.38, 0.22),
+                    (0.78, 0.22),
+                    (0.78, 0.62),
+                    (0.62, 0.62),
+                ],
+                false,
+            );
         }
         Icon::Folder => stroke(
             window,

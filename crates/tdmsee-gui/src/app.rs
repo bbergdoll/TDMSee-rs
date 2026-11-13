@@ -138,6 +138,8 @@ pub struct AppView {
     pub table_hscroll: gpui::ScrollHandle,
     pub table_vbar_drag: std::rc::Rc<std::cell::Cell<Option<f32>>>,
     pub table_hbar_drag: std::rc::Rc<std::cell::Cell<Option<f32>>>,
+    /// A press on the drawn title bar that has not moved yet (see window_frame).
+    pub title_bar_drag: std::rc::Rc<std::cell::Cell<bool>>,
     pub sidebar_scroll: UniformListScrollHandle,
     /// Where the channel list's scrollbar thumb was grabbed, while dragging it.
     pub sidebar_scrollbar_drag: std::rc::Rc<std::cell::Cell<Option<f32>>>,
@@ -227,6 +229,7 @@ impl AppView {
             table_hscroll: gpui::ScrollHandle::new(),
             table_vbar_drag: Default::default(),
             table_hbar_drag: Default::default(),
+            title_bar_drag: Default::default(),
             sidebar_scroll: UniformListScrollHandle::new(),
             sidebar_scrollbar_drag: Default::default(),
             focus_handle: cx.focus_handle(),

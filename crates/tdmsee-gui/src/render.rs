@@ -26,6 +26,8 @@ impl Render for AppView {
             window.set_window_title(&title);
             self.window_title = title;
         }
+        // Set when the app has to draw the window's frame itself (see window_frame).
+        let frame = crate::window_frame::client_decorations(window);
 
         div()
             .id("root")
@@ -117,6 +119,18 @@ impl Render for AppView {
             .bg(theme.background)
             .text_color(theme.text)
             .text_size(px(13.))
+            .when_some(frame, |el, tiling| {
+                el.when(!tiling.is_tiled(), |el| {
+                    el.border_1().border_color(theme.border)
+                })
+                .child(crate::window_frame::title_bar(
+                    &self.window_title,
+                    self.title_bar_drag.clone(),
+                    window,
+                    &theme,
+                ))
+                .child(divider(&theme))
+            })
             .child(self.render_toolbar(&theme, cx))
             .child(divider(&theme))
             .child(
@@ -134,6 +148,9 @@ impl Render for AppView {
             )
             .children(self.render_popup(&theme, cx))
             .children(self.render_modal(&theme, cx))
+            .when_some(frame, |el, tiling| {
+                el.child(crate::window_frame::resize_edges(tiling))
+            })
     }
 }
 

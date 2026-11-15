@@ -135,35 +135,52 @@ does not match the version in `Cargo.toml`.
 ### Signing the macOS app
 
 Other Macs only open apps signed with an Apple **Developer ID** certificate and
-notarized by Apple. The release workflow does both once you give it your credentials.
-This takes an Apple Developer Program membership.
+notarized by Apple. Tagged releases do both on the self-hosted Mac runner, with the
+certificate in its keychain. This takes an Apple Developer Program membership. Set up
+the runner Mac once, logged in as the user the runner runs as:
 
-1. **Certificate.** In Xcode, Settings › Accounts › your team › Manage Certificates,
-   add a **Developer ID Application** certificate (or create one at
-   developer.apple.com › Certificates). In Keychain Access, find it under My
-   Certificates, right-click › Export, and save it as a `.p12` with a password.
-2. **App-specific password.** At account.apple.com › Sign-In and Security ›
-   App-Specific Passwords, create one for notarization.
-3. **Team ID.** The 10-character ID at developer.apple.com › Account › Membership.
-4. **GitHub secrets.** In the repository's Settings › Secrets and variables › Actions,
-   add:
+1. **Certificate.** Install a **Developer ID Application** certificate: in Xcode,
+   Settings › Accounts › your team › Manage Certificates › + › Developer ID
+   Application. It then appears in Keychain Access under My Certificates.
+2. **Let codesign use it without asking.** In Keychain Access, open the
+   certificate's private key › Access Control, and add `/usr/bin/codesign`; or
+   answer **Always Allow** the first time a release asks.
+3. **Notarization profile.** Create an app-specific password at account.apple.com ›
+   Sign-In and Security › App-Specific Passwords, look up your 10-character team ID
+   at developer.apple.com › Account › Membership, and save them on the Mac:
 
-   | Secret | Value |
-   |---|---|
-   | `MACOS_CERTIFICATE_P12_BASE64` | output of `base64 -i DeveloperID.p12 \| pbcopy` |
-   | `MACOS_CERTIFICATE_PASSWORD` | the `.p12` export password |
-   | `NOTARY_APPLE_ID` | your Apple ID email |
-   | `NOTARY_TEAM_ID` | the team ID |
-   | `NOTARY_PASSWORD` | the app-specific password |
+   ```sh
+   xcrun notarytool store-credentials tdmsee-notary \
+     --apple-id you@example.com --team-id ABCDE12345 --password <app-specific password>
+   ```
 
-The next tag then publishes a signed, notarized `TDMSee-<version>-macos-arm64.zip`.
-Without the secrets the macOS build is still published, named `…-unsigned`, with a
-warning in the run.
+4. **Stay logged in.** The runner signs with your login keychain, which is only
+   unlocked while you are logged in, so run the runner as a service for your user
+   (`./svc.sh install && ./svc.sh start` in its folder) and keep the session logged in.
 
-To sign a build on your own Mac instead, with the certificate in your keychain:
+The next tag then publishes a signed, notarized `TDMSee-<version>-macos-arm64.zip`
+and signs the `tdmsee` command line tool too. Without a certificate the macOS build is
+still published, named `…-unsigned`, with a warning in the run.
+
+Optional repository variables (Settings › Secrets and variables › Actions ›
+Variables): `MACOS_SIGNING_IDENTITY` picks one certificate when the keychain holds
+several (e.g. `Developer ID Application: Jane Doe (ABCDE12345)`), and `NOTARY_PROFILE`
+names another profile than `tdmsee-notary`.
+
+To sign from repository secrets instead (for example on a Mac that is not yours), add
+these; they take precedence over the runner's keychain:
+
+| Secret | Value |
+|---|---|
+| `MACOS_CERTIFICATE_P12_BASE64` | the certificate exported from Keychain Access as `.p12`, then `base64 -i DeveloperID.p12 \| pbcopy` |
+| `MACOS_CERTIFICATE_PASSWORD` | the `.p12` export password |
+| `NOTARY_APPLE_ID` | your Apple ID email |
+| `NOTARY_TEAM_ID` | the team ID |
+| `NOTARY_PASSWORD` | the app-specific password |
+
+To sign a build by hand on your Mac, with the same certificate and profile:
 
 ```sh
-xcrun notarytool store-credentials tdmsee-notary   # once: saves Apple ID, team ID, password
 cd crates/tdmsee-gui && cargo bundle --release --format osx && cd ../..
 NOTARY_PROFILE=tdmsee-notary scripts/macos-sign.sh target/release/bundle/osx/TDMSee.app
 ```

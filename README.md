@@ -97,6 +97,23 @@ workflow run (Actions → Build → the run → Artifacts): the Windows `.exe` f
 tarball with both binaries, the menu entry and icon, and the macOS app (zipped) and CLI.
 These builds are unsigned.
 
+### CI runners
+
+CI, the development builds and releases run on self-hosted runners, picked by GitHub's
+default labels: `[self-hosted, Linux, X64]`, `[self-hosted, Windows, X64]` and
+`[self-hosted, macOS, ARM64]`. Each runner needs:
+
+- **Linux** (Debian/Ubuntu): `curl` and a C toolchain (`build-essential`). The GPUI
+  build libraries are installed by `scripts/ci/install-linux-deps.sh` when missing, which
+  needs passwordless `sudo` for the runner's user until they are all present. The Linux
+  release binaries need a glibc at least as new as the runner's, so an older distribution
+  makes them run on more systems.
+- **Windows**: the Visual Studio C++ build tools, PowerShell 7 (`pwsh`) and Git for
+  Windows (its `bash` runs some steps).
+- **macOS**: the Xcode command line tools.
+
+Rust is installed by the workflows (via rustup) if the runner does not have it.
+
 ### Releases
 
 To release, set the version in the workspace `Cargo.toml` (the app's About box and

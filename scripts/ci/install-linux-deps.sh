@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install the system packages GPUI needs to build TDMSee on Debian/Ubuntu, plus any
+# Install the C toolchain and system packages GPUI needs to build TDMSee on
+# Debian/Ubuntu, plus any
 # packages given as arguments. Packages already installed are skipped, so on a
 # self-hosted runner apt (and sudo) only runs when something is missing.
 #
@@ -8,6 +9,7 @@
 set -euo pipefail
 
 packages=(
+    build-essential pkg-config
     libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev
     libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev libfreetype-dev
     "$@"
@@ -26,5 +28,10 @@ if [[ ${#missing[@]} -eq 0 ]]; then
 fi
 
 echo "Installing: ${missing[*]}"
+if ! sudo -n true 2>/dev/null; then
+    echo "::error::Missing packages: ${missing[*]}. Install them on the runner" \
+        "(sudo apt-get install ${missing[*]}), or give its user passwordless sudo."
+    exit 1
+fi
 sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"

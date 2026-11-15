@@ -103,14 +103,17 @@ CI, the development builds and releases run on self-hosted runners, picked by Gi
 default labels: `[self-hosted, Linux, X64]`, `[self-hosted, Windows, X64]` and
 `[self-hosted, macOS, ARM64]`. Each runner needs:
 
-- **Linux** (Debian/Ubuntu): `curl` and a C toolchain (`build-essential`). The GPUI
-  build libraries are installed by `scripts/ci/install-linux-deps.sh` when missing, which
-  needs passwordless `sudo` for the runner's user until they are all present. The Linux
+- **Linux** (Debian/Ubuntu): `curl`. The C toolchain and GPUI build libraries are
+  installed by `scripts/ci/install-linux-deps.sh` when missing, which needs passwordless
+  `sudo` for the runner's user until they are all present. The Linux
   release binaries need a glibc at least as new as the runner's, so an older distribution
   makes them run on more systems.
 - **Windows**: the Visual Studio C++ build tools and Git for Windows (its `bash` runs
   some steps; the workflows put it ahead of the WSL `bash` on `PATH`).
-- **macOS**: the Xcode command line tools.
+- **macOS**: full Xcode (not just the command line tools) with its Metal toolchain, as
+  GPUI compiles Metal shaders: install Xcode, then run
+  `sudo xcode-select -s /Applications/Xcode.app` and
+  `xcodebuild -downloadComponent MetalToolchain`. `xcrun -f metal` should then print a path.
 
 Rust is installed by the workflows (via rustup) if the runner does not have it.
 

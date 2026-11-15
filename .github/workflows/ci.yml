@@ -39,6 +39,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
+      # On Windows, `bash` must be Git Bash: self-hosted runners often find the WSL
+      # launcher in System32 first, which fails without a WSL distribution.
+      - name: Put Git Bash first on PATH
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $dir = Split-Path (Get-Command git).Source
+          while ($dir -and -not (Test-Path "$dir\bin\bash.exe")) { $dir = Split-Path $dir }
+          if (-not $dir) { throw "Git Bash not found; install Git for Windows" }
+          [IO.File]::AppendAllText($env:GITHUB_PATH, "$dir\bin`n")
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install GPUI build dependencies

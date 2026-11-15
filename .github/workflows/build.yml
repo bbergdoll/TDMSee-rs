@@ -2,7 +2,8 @@ name: Build
 
 # Build TDMSee for every platform on each push to main and each pull request, and
 # keep the results as downloadable workflow artifacts (Actions → the run → Artifacts).
-# These builds are unsigned; tagged releases are built by release.yml.
+# These builds are unsigned; tagged releases are built by release.yml. Runs on the
+# self-hosted runners, picked by their default labels.
 on:
   push:
     branches: [main]
@@ -19,31 +20,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - runner: [self-hosted, Windows, X64]
             artifact: tdmsee-windows-x64
             path: |
               target/release/tdmsee.exe
               target/release/tdmsee-gui.exe
-          - os: ubuntu-latest
+          - runner: [self-hosted, Linux, X64]
             artifact: tdmsee-linux-x64
             # Tarball with both binaries, the menu entry, MIME type and icon.
             path: tdmsee-linux-x64.tar.gz
-          - os: macos-latest
+          - runner: [self-hosted, macOS, ARM64]
             artifact: tdmsee-macos-arm64
             # TDMSee.app zipped with ditto so its permissions survive, and the CLI.
             path: dist/
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
-            libvulkan-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev libfreetype-dev \
-            desktop-file-utils
+        run: scripts/ci/install-linux-deps.sh desktop-file-utils
       - run: cargo build --release --locked --workspace
 
       - name: Package for Linux

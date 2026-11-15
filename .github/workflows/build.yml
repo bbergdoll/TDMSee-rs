@@ -2,12 +2,19 @@ name: Build
 
 # Build TDMSee for every platform on each push to main and each pull request, and
 # keep the results as downloadable workflow artifacts (Actions → the run → Artifacts).
-# These builds are unsigned; tagged releases are built by release.yml.
+# These builds are unsigned; tagged releases are built by release.yml. Runs on the
+# self-hosted runners, picked by their default labels.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+
+# A newer push to the same pull request cancels the run it replaces, so the
+# self-hosted runners only work on the latest commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -19,31 +26,46 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - runner: [self-hosted, Windows, X64]
             artifact: tdmsee-windows-x64
             path: |
               target/release/tdmsee.exe
               target/release/tdmsee-gui.exe
-          - os: ubuntu-latest
+          - runner: [self-hosted, Linux, X64]
             artifact: tdmsee-linux-x64
             # Tarball with both binaries, the menu entry, MIME type and icon.
             path: tdmsee-linux-x64.tar.gz
-          - os: macos-latest
+          - runner: [self-hosted, macOS, ARM64]
             artifact: tdmsee-macos-arm64
             # TDMSee.app zipped with ditto so its permissions survive, and the CLI.
             path: dist/
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
+      # On Windows, `bash` must be Git Bash: self-hosted runners often find the WSL
+      # launcher in System32 first, which fails without a WSL distribution.
+      - name: Put Git Bash first on PATH
+        if: runner.os == 'Windows'
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Split-Path (Get-Command git).Source
+          while ($dir -and -not (Test-Path "$dir\bin\bash.exe")) { $dir = Split-Path $dir }
+          if (-not $dir) { throw "Git Bash not found; install Git for Windows" }
+          [IO.File]::AppendAllText($env:GITHUB_PATH, "$dir\bin`n")
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Check the Metal toolchain
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if ! xcrun -f metal >/dev/null 2>&1; then
+            echo "::error::GPUI needs Xcode's Metal toolchain on this runner. Install Xcode, then run: sudo xcode-select -s /Applications/Xcode.app && xcodebuild -downloadComponent MetalToolchain"
+            exit 1
+          fi
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
-            libvulkan-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev libfreetype-dev \
-            desktop-file-utils
+        run: scripts/ci/install-linux-deps.sh desktop-file-utils
       - run: cargo build --release --locked --workspace
 
       - name: Package for Linux

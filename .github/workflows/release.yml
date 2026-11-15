@@ -42,8 +42,9 @@ jobs:
       # launcher in System32 first, which fails without a WSL distribution.
       - name: Put Git Bash first on PATH
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
+          $ErrorActionPreference = 'Stop'
           $dir = Split-Path (Get-Command git).Source
           while ($dir -and -not (Test-Path "$dir\bin\bash.exe")) { $dir = Split-Path $dir }
           if (-not $dir) { throw "Git Bash not found; install Git for Windows" }
@@ -164,8 +165,9 @@ jobs:
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
-        shell: pwsh
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
+          $ErrorActionPreference = 'Stop'
           $name = "tdmsee-$env:GITHUB_REF_NAME-${{ matrix.target }}"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
           Copy-Item target/${{ matrix.target }}/release/tdmsee.exe, target/${{ matrix.target }}/release/tdmsee-gui.exe, README.md, LICENSE "dist/$name/"

@@ -40,8 +40,9 @@ jobs:
       # launcher in System32 first, which fails without a WSL distribution.
       - name: Put Git Bash first on PATH
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
+          $ErrorActionPreference = 'Stop'
           $dir = Split-Path (Get-Command git).Source
           while ($dir -and -not (Test-Path "$dir\bin\bash.exe")) { $dir = Split-Path $dir }
           if (-not $dir) { throw "Git Bash not found; install Git for Windows" }

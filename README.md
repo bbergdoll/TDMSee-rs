@@ -108,8 +108,8 @@ default labels: `[self-hosted, Linux, X64]`, `[self-hosted, Windows, X64]` and
   needs passwordless `sudo` for the runner's user until they are all present. The Linux
   release binaries need a glibc at least as new as the runner's, so an older distribution
   makes them run on more systems.
-- **Windows**: the Visual Studio C++ build tools, PowerShell 7 (`pwsh`) and Git for
-  Windows (its `bash` runs some steps).
+- **Windows**: the Visual Studio C++ build tools and Git for Windows (its `bash` runs
+  some steps; the workflows put it ahead of the WSL `bash` on `PATH`).
 - **macOS**: the Xcode command line tools.
 
 Rust is installed by the workflows (via rustup) if the runner does not have it.

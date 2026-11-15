@@ -7,6 +7,12 @@ on:
 
 # Runs on the self-hosted runners, picked by their default labels.
 
+# A newer push to the same pull request cancels the run it replaces, so the
+# self-hosted runners only work on the latest commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 

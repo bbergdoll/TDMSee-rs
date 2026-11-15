@@ -4,15 +4,20 @@ name: Release
 # archives, the macOS app, and the Linux .deb and .rpm to a GitHub release.
 # The tag must match the version in Cargo.toml.
 #
-# The macOS app is signed with a Developer ID certificate and notarized when these
-# repository secrets are set (see "Signing the macOS app" in the README):
-#   MACOS_CERTIFICATE_P12_BASE64  the Developer ID Application certificate and key,
-#                                 exported as .p12 and base64-encoded
-#   MACOS_CERTIFICATE_PASSWORD    the .p12 export password
-#   NOTARY_APPLE_ID               the Apple ID used for notarization
-#   NOTARY_TEAM_ID                the 10-character Apple Developer team ID
-#   NOTARY_PASSWORD               an app-specific password for that Apple ID
-# Without them the macOS build is published unsigned, with a warning.
+# The macOS app is signed with a Developer ID certificate and notarized by Apple
+# (see "Signing the macOS app" in the README), either:
+#   - with the certificate in the runner Mac's keychain and a notarytool profile
+#     saved there with `xcrun notarytool store-credentials tdmsee-notary`
+#     (repository variables MACOS_SIGNING_IDENTITY and NOTARY_PROFILE override
+#     the identity picked and the profile name), or
+#   - with these repository secrets, which take precedence when set:
+#       MACOS_CERTIFICATE_P12_BASE64  the Developer ID Application certificate and
+#                                     key, exported as .p12 and base64-encoded
+#       MACOS_CERTIFICATE_PASSWORD    the .p12 export password
+#       NOTARY_APPLE_ID               the Apple ID used for notarization
+#       NOTARY_TEAM_ID                the 10-character Apple Developer team ID
+#       NOTARY_PASSWORD               an app-specific password for that Apple ID
+# With neither, the macOS build is published unsigned, with a warning.
 on:
   push:
     tags: ["v*"]
@@ -112,17 +117,26 @@ jobs:
           # cargo-bundle ignores -p and builds the crate in the current directory.
           # Only the .app: the default also builds a .dmg with hdiutil, which is flaky on CI.
           (cd crates/tdmsee-gui && cargo bundle --release --format osx --target ${{ matrix.target }})
-      - name: Import the signing certificate
+      - name: Find the signing certificate
         id: certificate
         if: runner.os == 'macOS'
         shell: bash
         env:
           MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
         run: |
           if [ -z "$MACOS_CERTIFICATE_P12_BASE64" ]; then
-            echo "::warning::MACOS_CERTIFICATE_P12_BASE64 is not set: the macOS app will be unsigned and other Macs will refuse to open it. See \"Signing the macOS app\" in the README."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
+            # No certificate secret: use the one in the runner Mac's keychain.
+            if security find-identity -v -p codesigning |
+                grep -qF "${MACOS_SIGNING_IDENTITY:-Developer ID Application:}"; then
+              echo "Signing with the certificate in this Mac's keychain."
+              echo "signed=true" >> "$GITHUB_OUTPUT"
+              echo "source=runner" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::No Developer ID Application certificate in this Mac's keychain and MACOS_CERTIFICATE_P12_BASE64 is not set: the macOS app will be unsigned and other Macs will refuse to open it. See \"Signing the macOS app\" in the README."
+              echo "signed=false" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           keychain="$RUNNER_TEMP/signing.keychain-db"
@@ -141,17 +155,27 @@ jobs:
           # shellcheck disable=SC2046
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           echo "signed=true" >> "$GITHUB_OUTPUT"
+          echo "source=secrets" >> "$GITHUB_OUTPUT"
       - name: Sign and notarize
         if: runner.os == 'macOS' && steps.certificate.outputs.signed == 'true'
         shell: bash
         env:
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
           NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
           NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
           NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+          PROFILE: ${{ vars.NOTARY_PROFILE || 'tdmsee-notary' }}
         run: |
-          scripts/macos-sign.sh \
-            "target/${{ matrix.target }}/release/bundle/osx/TDMSee.app" \
-            "target/${{ matrix.target }}/release/tdmsee"
+          # Without the Apple ID secrets, notarize with the profile saved on this Mac.
+          if [ -z "$NOTARY_APPLE_ID" ]; then
+            export NOTARY_PROFILE="$PROFILE"
+          fi
+          if ! scripts/macos-sign.sh \
+              "target/${{ matrix.target }}/release/bundle/osx/TDMSee.app" \
+              "target/${{ matrix.target }}/release/tdmsee"; then
+            echo "::error::Signing or notarization failed. On the runner Mac: stay logged in so the login keychain is unlocked, allow codesign to use the Developer ID key (\"Always Allow\"), and save the notarization profile once with: xcrun notarytool store-credentials ${NOTARY_PROFILE:-tdmsee-notary}. See \"Signing the macOS app\" in the README."
+            exit 1
+          fi
       - name: Package (macOS)
         if: runner.os == 'macOS'
         shell: bash
@@ -167,7 +191,7 @@ jobs:
           cp target/${{ matrix.target }}/release/tdmsee README.md LICENSE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
       - name: Remove the signing keychain
-        if: always() && runner.os == 'macOS' && steps.certificate.outputs.signed == 'true'
+        if: always() && runner.os == 'macOS' && steps.certificate.outputs.source == 'secrets'
         shell: bash
         run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
 

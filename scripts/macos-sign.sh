@@ -49,6 +49,11 @@ sign() {
     codesign --verify --strict --verbose=2 "$1"
 }
 
+# codesign refuses bundles carrying Finder info or resource forks ("detritus not
+# allowed"). iCloud Drive adds these to apps built in a synced folder such as
+# ~/Documents, so strip all extended attributes first.
+xattr -cr "$app" ${extras[@]+"${extras[@]}"}
+
 for binary in ${extras[@]+"${extras[@]}"}; do
     sign "$binary"
 done

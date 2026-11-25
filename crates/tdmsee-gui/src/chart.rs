@@ -7,6 +7,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Hsla, PathBuilder, Pixels, Point,
@@ -21,6 +22,10 @@ use crate::theme::{with_alpha, Theme};
 const Y_HEADROOM: f64 = 0.05;
 /// Smallest window, as a share of the full extent.
 const MIN_ZOOM: f64 = 0.005;
+/// Scroll events closer together than this are one undo step.
+const SCROLL_UNDO_GAP: Duration = Duration::from_millis(500);
+/// How many zoom and pan steps Undo Zoom can go back.
+const UNDO_LIMIT: usize = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Domain {
@@ -157,6 +162,14 @@ pub fn normalized(lower: f64, upper: f64, fallback: Domain) -> Domain {
     Domain { min: lo, max: hi }
 }
 
+/// What is on screen: everything a zoom or pan changes, and an undo restores.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Viewport {
+    pub visible_x_length: Option<f64>,
+    pub scroll_x: f64,
+    pub visible_y: Option<Domain>,
+}
+
 /// Where a pan drag began, so the view tracks the pointer exactly rather than
 /// accumulating rounding error over many small moves.
 #[derive(Clone, Copy, Debug)]
@@ -164,6 +177,8 @@ pub struct PanStart {
     pub position: Point<Pixels>,
     pub scroll_x: f64,
     pub visible_y: Option<Domain>,
+    /// The whole view when the drag began, recorded as one undo step on release.
+    pub viewport: Viewport,
 }
 
 #[derive(Default)]
@@ -181,6 +196,11 @@ pub struct ChartState {
     pub plot_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// The plotted channels the viewport was set up for.
     pub identity: Vec<ChannelId>,
+    /// Views to go back to with Undo Zoom, oldest first, and forward to with Redo.
+    undo_stack: Vec<Viewport>,
+    redo_stack: Vec<Viewport>,
+    /// When the last scroll recorded an undo step, so a burst of scrolling is one.
+    last_scroll_undo: Option<Instant>,
 }
 
 impl ChartState {
@@ -191,6 +211,8 @@ impl ChartState {
             self.identity = identity;
             self.reset(x, y);
             self.cursor_x = None;
+            // The history describes views of channels that are no longer plotted.
+            self.clear_history();
             return;
         }
         let Some(x) = x else {
@@ -230,6 +252,100 @@ impl ChartState {
             }
         }
         self.visible_y = y;
+    }
+
+    pub fn viewport(&self) -> Viewport {
+        Viewport {
+            visible_x_length: self.visible_x_length,
+            scroll_x: self.scroll_x,
+            visible_y: self.visible_y,
+        }
+    }
+
+    fn set_viewport(&mut self, view: Viewport) {
+        self.visible_x_length = view.visible_x_length;
+        self.scroll_x = view.scroll_x;
+        self.visible_y = view.visible_y;
+    }
+
+    /// Records `before` as an undo step if the view has changed since, and drops
+    /// anything Redo could have restored.
+    pub fn record_undo(&mut self, before: Viewport) {
+        self.last_scroll_undo = None;
+        self.push_undo(before);
+    }
+
+    /// Like [`Self::record_undo`], but a run of scroll events less than
+    /// [`SCROLL_UNDO_GAP`] apart makes a single step.
+    pub fn record_scroll_undo(&mut self, before: Viewport, now: Instant) {
+        let continues = self
+            .last_scroll_undo
+            .is_some_and(|last| now.saturating_duration_since(last) < SCROLL_UNDO_GAP);
+        self.last_scroll_undo = Some(now);
+        if !continues {
+            self.push_undo(before);
+        }
+    }
+
+    fn push_undo(&mut self, before: Viewport) {
+        if before == self.viewport() {
+            return;
+        }
+        if self.undo_stack.len() == UNDO_LIMIT {
+            self.undo_stack.remove(0);
+        }
+        self.undo_stack.push(before);
+        self.redo_stack.clear();
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    /// Goes back to the view before the last zoom or pan. Returns false when there
+    /// is nothing to undo.
+    pub fn undo(&mut self, x: Domain, y: Option<Domain>) -> bool {
+        let Some(view) = self.undo_stack.pop() else {
+            return false;
+        };
+        self.redo_stack.push(self.viewport());
+        self.restore(view, x, y);
+        true
+    }
+
+    /// Reapplies the last undone zoom or pan. Returns false when there is nothing
+    /// to redo.
+    pub fn redo(&mut self, x: Domain, y: Option<Domain>) -> bool {
+        let Some(view) = self.redo_stack.pop() else {
+            return false;
+        };
+        self.undo_stack.push(self.viewport());
+        self.restore(view, x, y);
+        true
+    }
+
+    /// Puts back a recorded view, kept inside the data, which may have been re-read
+    /// since it was recorded.
+    fn restore(&mut self, view: Viewport, x: Domain, y: Option<Domain>) {
+        self.set_viewport(view);
+        self.last_scroll_undo = None;
+        self.pan_start = None;
+        self.drag_start = None;
+        self.drag_current = None;
+        if let Some(length) = self.visible_x_length {
+            self.visible_x_length = Some(length.min(x.length()));
+        }
+        self.clamp_scroll_x(x);
+        match y {
+            Some(y) => self.clamp_y(y),
+            None => self.visible_y = None,
+        }
+    }
+
+    pub fn clear_history(&mut self) {
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.last_scroll_undo = None;
     }
 
     pub fn visible_x(&self, x: Domain) -> Domain {
@@ -363,6 +479,7 @@ impl ChartState {
             position,
             scroll_x: self.scroll_x,
             visible_y: self.visible_y,
+            viewport: self.viewport(),
         });
     }
 
@@ -801,6 +918,95 @@ mod tests {
             (c.visible_x(x).min - 62.5).abs() < 1e-5,
             "scroll moves half a window"
         );
+    }
+
+    #[test]
+    fn undo_and_redo_step_through_zooms_and_pans() {
+        let (mut c, x, y) = plotted_state();
+        let full = c.viewport();
+        assert!(!c.can_undo());
+
+        let before = c.viewport();
+        c.zoom_at(2.0, (0.5, 0.5), x, y, ZoomMode::XAndY);
+        c.record_undo(before);
+        let zoomed = c.viewport();
+
+        c.begin_pan(point(px(100.), px(50.)));
+        c.pan_to(point(px(60.), px(70.)), x, y);
+        let pan = c.pan_start.take().unwrap();
+        c.record_undo(pan.viewport);
+        let panned = c.viewport();
+        assert_ne!(zoomed, panned);
+
+        assert!(c.undo(x, Some(y)));
+        assert_eq!(c.viewport(), zoomed);
+        assert!(c.undo(x, Some(y)));
+        assert_eq!(c.viewport(), full);
+        assert!(!c.undo(x, Some(y)), "nothing left to undo");
+
+        assert!(c.redo(x, Some(y)));
+        assert_eq!(c.viewport(), zoomed);
+        // A new change drops what Redo could have restored.
+        let before = c.viewport();
+        c.scroll_by(0.25, x);
+        c.record_undo(before);
+        assert!(!c.redo(x, Some(y)));
+    }
+
+    #[test]
+    fn unchanged_views_and_scroll_bursts_make_one_step() {
+        let (mut c, x, y) = plotted_state();
+        // A click that changed nothing records nothing.
+        let before = c.viewport();
+        c.record_undo(before);
+        assert!(!c.can_undo());
+
+        let start = Instant::now();
+        let full = c.viewport();
+        for i in 0..5 {
+            let before = c.viewport();
+            c.zoom_at(1.15, (0.5, 0.5), x, y, ZoomMode::XAndY);
+            c.record_scroll_undo(before, start + Duration::from_millis(100 * i));
+        }
+        let burst = c.viewport();
+        // A pause starts a new step.
+        let before = c.viewport();
+        c.zoom_at(1.15, (0.5, 0.5), x, y, ZoomMode::XAndY);
+        c.record_scroll_undo(before, start + Duration::from_secs(2));
+
+        assert!(c.undo(x, Some(y)));
+        assert_eq!(c.viewport(), burst);
+        assert!(c.undo(x, Some(y)));
+        assert_eq!(c.viewport(), full, "the whole burst undoes at once");
+        assert!(!c.can_undo());
+    }
+
+    #[test]
+    fn plotting_other_channels_clears_the_history() {
+        let (mut c, x, y) = plotted_state();
+        let before = c.viewport();
+        c.zoom_at(2.0, (0.5, 0.5), x, y, ZoomMode::XAndY);
+        c.record_undo(before);
+        assert!(c.can_undo());
+        c.sync(vec![2], Some(x), Some(y));
+        assert!(!c.can_undo());
+    }
+
+    #[test]
+    fn undo_keeps_the_view_inside_data_that_shrank() {
+        let (mut c, x, y) = plotted_state();
+        // Zoom in on the end of the data, then undo after a re-read that holds
+        // only the first half: the full view comes back, trimmed to what exists.
+        let before = c.viewport();
+        c.zoom_at(4.0, (1.0, 0.5), x, y, ZoomMode::XAxisOnly);
+        c.record_undo(before);
+        assert_eq!(c.visible_x(x).min, 75.0);
+        let smaller = Domain {
+            min: 0.0,
+            max: 50.0,
+        };
+        assert!(c.undo(smaller, Some(y)));
+        assert_eq!(c.visible_x(smaller), smaller);
     }
 
     #[test]

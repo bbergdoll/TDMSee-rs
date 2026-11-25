@@ -239,6 +239,9 @@ plot.
 - **Zoom Axes** decides whether zooming changes only the x-axis or both axes.
 - **Reset** (⌘0/Ctrl+0) returns to the whole read window. Zoom In (⌘=/Ctrl+=) and Zoom
   Out (⌘−/Ctrl+−) zoom around the centre.
+- **Undo Zoom** (⌘Z/Ctrl+Z, or the ↶ button) steps back through zooms and pans, and
+  **Redo Zoom** (⇧⌘Z/Ctrl+Shift+Z) steps forward again. A burst of scrolling counts as
+  one step. The history is cleared when different channels are plotted.
 - **Chart Style** draws each series as Line, Points, or Line + Points.
 - **Cursor** turns on a readout that follows the pointer and shows each series'
   interpolated value.
@@ -293,6 +296,7 @@ window to a CSV file: an `Index` column, then one column per channel headed
 | Mod+Return | Apply the typed read window |
 | Mod+[ / Mod+] | Previous / next window |
 | Mod+= / Mod+− / Mod+0 | Zoom in / out / reset (graph) |
+| Mod+Z / Mod+Shift+Z | Undo / redo a zoom or pan (graph) |
 | Mod+T | New analysis tab |
 | Alt+Mod+I | Show or hide the inspector |
 | Mod+Q | Quit |

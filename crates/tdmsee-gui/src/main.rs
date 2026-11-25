@@ -56,6 +56,8 @@ fn main() {
             KeyBinding::new("secondary-=", ZoomIn, None),
             KeyBinding::new("secondary--", ZoomOut, None),
             KeyBinding::new("secondary-0", ResetZoom, None),
+            KeyBinding::new("secondary-z", UndoZoom, None),
+            KeyBinding::new("secondary-shift-z", RedoZoom, None),
             KeyBinding::new("alt-secondary-i", ToggleInspector, None),
             KeyBinding::new("secondary-t", AddTab, None),
             KeyBinding::new("secondary-q", Quit, None),

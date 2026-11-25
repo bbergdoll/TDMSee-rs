@@ -22,6 +22,7 @@ pub enum Icon {
     ZoomOut,
     Cursor,
     Move,
+    Undo,
     WindowMinimize,
     WindowMaximize,
     WindowRestore,
@@ -196,6 +197,21 @@ fn paint(kind: Icon, color: Hsla, b: Bounds<Pixels>, window: &mut gpui::Window) 
             stroke(window, &[(0.5, 0.1), (0.5, 0.9)], false);
             stroke(window, &[(0.3, 0.1), (0.7, 0.1)], false);
             stroke(window, &[(0.3, 0.9), (0.7, 0.9)], false);
+        }
+        Icon::Undo => {
+            // An arrow curving back to the left.
+            stroke(
+                window,
+                &[
+                    (0.82, 0.84),
+                    (0.82, 0.58),
+                    (0.74, 0.42),
+                    (0.58, 0.34),
+                    (0.18, 0.34),
+                ],
+                false,
+            );
+            stroke(window, &[(0.36, 0.16), (0.18, 0.34), (0.36, 0.52)], false);
         }
         Icon::Move => {
             // Four-way arrows: the pan tool.

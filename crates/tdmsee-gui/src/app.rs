@@ -37,6 +37,8 @@ actions!(
         ZoomIn,
         ZoomOut,
         ResetZoom,
+        UndoZoom,
+        RedoZoom,
         ToggleCursor,
         ToggleInspector,
         ShowTable,
@@ -649,12 +651,31 @@ impl AppView {
         }
         let (_, x, y) = self.chart_domains(cx);
         let Some(x) = x else { return };
+        let before = self.chart.viewport();
         match action {
             ZoomAction::In => self.chart.zoom_in(x),
             ZoomAction::Out => self.chart.zoom_out(x),
             ZoomAction::Reset => self.chart.reset(Some(x), y),
         }
+        self.chart.record_undo(before);
         cx.notify();
+    }
+
+    /// Steps back (or, with `redo`, forward again) through the graph's zooms and pans.
+    pub fn undo_zoom(&mut self, redo: bool, cx: &mut Context<Self>) {
+        if self.state.view_mode() != ViewMode::Graph {
+            return;
+        }
+        let (_, x, y) = self.chart_domains(cx);
+        let Some(x) = x else { return };
+        let changed = if redo {
+            self.chart.redo(x, y)
+        } else {
+            self.chart.undo(x, y)
+        };
+        if changed {
+            cx.notify();
+        }
     }
 
     pub fn set_chart_style(&mut self, style: ChartStyle, cx: &mut Context<Self>) {
@@ -818,6 +839,8 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
                 MenuItem::action("Zoom In", ZoomIn),
                 MenuItem::action("Zoom Out", ZoomOut),
                 MenuItem::action("Reset Zoom", ResetZoom),
+                MenuItem::action("Undo Zoom", UndoZoom),
+                MenuItem::action("Redo Zoom", RedoZoom),
                 MenuItem::separator(),
                 MenuItem::action("Cursor", ToggleCursor),
                 MenuItem::submenu(Menu {

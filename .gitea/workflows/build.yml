@@ -41,7 +41,7 @@ jobs:
             path: dist/
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v6
       # On Windows, `bash` must be Git Bash: self-hosted runners often find the WSL
       # launcher in System32 first, which fails without a WSL distribution.
       - name: Put Git Bash first on PATH
@@ -92,7 +92,8 @@ jobs:
           ditto -c -k --keepParent target/release/bundle/osx/TDMSee.app dist/TDMSee.app.zip
           cp target/release/tdmsee dist/
 
-      - uses: actions/upload-artifact@v7
+      # v3: later versions refuse to run on servers other than github.com.
+      - uses: actions/upload-artifact@v3
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.path }}

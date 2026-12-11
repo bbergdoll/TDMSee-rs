@@ -65,6 +65,8 @@ impl Render for AppView {
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom(ZoomAction::In, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom(ZoomAction::Out, cx)))
             .on_action(cx.listener(|this, _: &ResetZoom, _, cx| this.zoom(ZoomAction::Reset, cx)))
+            .on_action(cx.listener(|this, _: &UndoZoom, _, cx| this.undo_zoom(false, cx)))
+            .on_action(cx.listener(|this, _: &RedoZoom, _, cx| this.undo_zoom(true, cx)))
             .on_action(cx.listener(|this, _: &ToggleCursor, _, cx| this.toggle_cursor(cx)))
             .on_action(cx.listener(|this, _: &ToggleInspector, _, cx| this.toggle_inspector(cx)))
             .on_action(cx.listener(|this, _: &ShowTable, _, cx| {

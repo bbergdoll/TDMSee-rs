@@ -91,7 +91,7 @@ Rust. The app needs a little more, depending on the platform:
 
 ### Development builds
 
-Every push to `main` (and every pull request) runs `.github/workflows/build.yml`, which
+Every push to `main` (and every pull request) runs `.gitea/workflows/build.yml`, which
 builds Windows, Linux and macOS (Apple silicon) and keeps the results as artifacts on the
 workflow run (Actions → Build → the run → Artifacts): the Windows `.exe` files, a Linux
 tarball with both binaries, the menu entry and icon, and the macOS app (zipped) and CLI.
@@ -99,11 +99,13 @@ These builds are unsigned.
 
 ### CI runners
 
-CI, the development builds and releases run on self-hosted runners, picked by GitHub's
-default labels: `[self-hosted, Linux, X64]`, `[self-hosted, Windows, X64]` and
-`[self-hosted, macOS, ARM64]`. Each runner needs:
+Development, CI and releases run on a Gitea server; GitHub gets the code and files of
+each release. The jobs use Gitea runners in host mode, registered with these labels
+(`self-hosted:host,Linux:host,X64:host` and so on): `[self-hosted, Linux, X64]`,
+`[self-hosted, Windows, X64]` and `[self-hosted, macOS, ARM64]`. Each runner needs Git,
+Node.js (24 or later, which runs the actions) and:
 
-- **Linux** (Debian/Ubuntu): `curl`. The C toolchain and GPUI build libraries are
+- **Linux** (Debian/Ubuntu): `curl` and `python3`. The C toolchain and GPUI build libraries are
   installed by `scripts/ci/install-linux-deps.sh` when missing, which needs passwordless
   `sudo` for the runner's user until they are all present. The Linux
   release binaries need a glibc at least as new as the runner's, so an older distribution
@@ -128,9 +130,25 @@ git tag -a v0.1.2 origin/main -m "TDMSee 0.1.2"
 git push origin v0.1.2
 ```
 
-`.github/workflows/release.yml` then builds Linux (archive, `.deb` and `.rpm`), Windows
-and macOS (Apple silicon) and attaches them to a GitHub release. It stops if the tag
-does not match the version in `Cargo.toml`.
+`.gitea/workflows/release.yml` then builds Linux (archive, `.deb` and `.rpm`), Windows
+and macOS (Apple silicon). Once all of them have built, it publishes the release on
+Gitea, pushes `main` (up to the tag) and the tag to GitHub, and publishes the same files
+in a GitHub release. It stops if:
+
+- the tag does not match the version in `Cargo.toml`, or is not on `main`;
+- GitHub's `main` has commits that are not here. Nothing is ever force-pushed, so bring
+  GitHub contributions into `main` here instead of merging them there;
+- a file, the tag, or a commit new to GitHub contains one of the `PRIVATE_HOSTS`.
+
+Set these up once in the Gitea repository (Settings › Actions):
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `GH_RELEASE_TOKEN` | a fine-grained GitHub token for this repository only, with Contents (and Workflows, for pushes that change `.github/workflows`) read and write |
+| Variable | `PRIVATE_HOSTS` | names that must not reach GitHub, such as the Gitea server's host name and IP address, separated by spaces |
+
+The templates in `.gitea/default_merge_message` keep Gitea from adding links to its pull
+requests to merge commits.
 
 ### Signing the macOS app
 
@@ -155,15 +173,14 @@ the runner Mac once, logged in as the user the runner runs as:
    ```
 
 4. **Stay logged in.** The runner signs with your login keychain, which is only
-   unlocked while you are logged in, so run the runner as a service for your user
-   (`./svc.sh install && ./svc.sh start` in its folder) and keep the session logged in.
+   unlocked while you are logged in, so run the runner as a LaunchAgent for your user
+   (not a system LaunchDaemon) and keep the session logged in.
 
 The next tag then publishes a signed, notarized `TDMSee-<version>-macos-arm64.zip`
 and signs the `tdmsee` command line tool too. Without a certificate the macOS build is
 still published, named `…-unsigned`, with a warning in the run.
 
-Optional repository variables (Settings › Secrets and variables › Actions ›
-Variables): `MACOS_SIGNING_IDENTITY` picks one certificate when the keychain holds
+Optional repository variables (Settings › Actions › Variables): `MACOS_SIGNING_IDENTITY` picks one certificate when the keychain holds
 several (e.g. `Developer ID Application: Jane Doe (ABCDE12345)`), and `NOTARY_PROFILE`
 names another profile than `tdmsee-notary`.
 
@@ -239,6 +256,9 @@ plot.
 - **Zoom Axes** decides whether zooming changes only the x-axis or both axes.
 - **Reset** (⌘0/Ctrl+0) returns to the whole read window. Zoom In (⌘=/Ctrl+=) and Zoom
   Out (⌘−/Ctrl+−) zoom around the centre.
+- **Undo Zoom** (⌘Z/Ctrl+Z, or the ↶ button) steps back through zooms and pans, and
+  **Redo Zoom** (⇧⌘Z/Ctrl+Shift+Z) steps forward again. A burst of scrolling counts as
+  one step. The history is cleared when different channels are plotted.
 - **Chart Style** draws each series as Line, Points, or Line + Points.
 - **Cursor** turns on a readout that follows the pointer and shows each series'
   interpolated value.
@@ -293,6 +313,7 @@ window to a CSV file: an `Index` column, then one column per channel headed
 | Mod+Return | Apply the typed read window |
 | Mod+[ / Mod+] | Previous / next window |
 | Mod+= / Mod+− / Mod+0 | Zoom in / out / reset (graph) |
+| Mod+Z / Mod+Shift+Z | Undo / redo a zoom or pan (graph) |
 | Mod+T | New analysis tab |
 | Alt+Mod+I | Show or hide the inspector |
 | Mod+Q | Quit |

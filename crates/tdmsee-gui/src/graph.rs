@@ -12,6 +12,7 @@
 //! touchpads report a pinch that way, so pinch-to-zoom works there.
 
 use std::collections::HashSet;
+use std::time::Instant;
 
 use gpui::{
     canvas, div, prelude::*, px, ClickEvent, Context, CursorStyle, IntoElement, MouseButton,
@@ -23,7 +24,7 @@ use crate::chart::{self, Frame};
 use crate::icons::{icon, Icon};
 use crate::settings::{ChartTool, ZoomDirection};
 use crate::theme::Theme;
-use crate::ui::{button, enabled, label, segment, segmented};
+use crate::ui::{button, enabled, icon_button, label, segment, segmented};
 
 /// Zoom factor of one click with the Zoom tool.
 const CLICK_ZOOM: f64 = 2.0;
@@ -143,6 +144,19 @@ impl AppView {
                         .child(icon(Icon::Cursor, theme.text, 13.))
                         .child(if cursor_on { "Cursor On" } else { "Cursor Off" })
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_cursor(cx))),
+                )
+                .child(
+                    enabled(
+                        icon_button("undo-zoom", Icon::Undo, theme),
+                        self.chart.can_undo(),
+                    )
+                    .when(self.chart.can_undo(), |el| {
+                        el.on_click(cx.listener(|this, _, _, cx| this.undo_zoom(false, cx)))
+                    })
+                    .tooltip(|_, cx| {
+                        cx.new(|_| crate::ui_tooltip::Tooltip("Undo the last zoom or pan".into()))
+                            .into()
+                    }),
                 )
                 .child(
                     button("reset-zoom", theme)
@@ -296,7 +310,8 @@ impl AppView {
     }
 
     fn plot_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.chart.pan_start.take().is_some() {
+        if let Some(pan) = self.chart.pan_start.take() {
+            self.chart.record_undo(pan.viewport);
             cx.notify();
             return;
         }
@@ -307,6 +322,7 @@ impl AppView {
         let (_, x, y) = self.chart_domains(cx);
         let (Some(x), Some(y)) = (x, y) else { return };
         let end = event.position;
+        let before = self.chart.viewport();
         let is_click = f32::from((end.x - start.x).abs()) < CLICK_SLOP
             && f32::from((end.y - start.y).abs()) < CLICK_SLOP;
         if is_click {
@@ -322,6 +338,7 @@ impl AppView {
             self.chart
                 .zoom_to_selection(start, end, x, y, self.settings.zoom_mode);
         }
+        self.chart.record_undo(before);
         cx.notify();
     }
 
@@ -337,6 +354,7 @@ impl AppView {
             ScrollDelta::Pixels(p) => (f64::from(f32::from(p.x)), f64::from(f32::from(p.y)), true),
             ScrollDelta::Lines(l) => (f64::from(l.x), f64::from(l.y), false),
         };
+        let before = self.chart.viewport();
         let zooms = self.settings.chart_tool == ChartTool::Zoom || event.modifiers.secondary();
         if zooms {
             if dy == 0. {
@@ -365,6 +383,7 @@ impl AppView {
             };
             self.chart.scroll_by(fraction, x);
         }
+        self.chart.record_scroll_undo(before, Instant::now());
         cx.notify();
     }
 }

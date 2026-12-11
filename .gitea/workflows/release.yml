@@ -1,8 +1,12 @@
 name: Release
 
 # Push a tag such as v0.1.2 to build TDMSee for every platform and attach the
-# archives, the macOS app, and the Linux .deb and .rpm to a GitHub release.
-# The tag must match the version in Cargo.toml.
+# archives, the macOS app, and the Linux .deb and .rpm to a release here and on
+# GitHub. The tag must be on main and match the version in Cargo.toml. GitHub's main
+# and the tag are pushed only once every platform has built ("Releases" in the README).
+#
+# Needs the secret GH_RELEASE_TOKEN (a GitHub token that can write the repository's
+# contents) and the variable PRIVATE_HOSTS (names that must not reach GitHub).
 #
 # The macOS app is signed with a Developer ID certificate and notarized by Apple
 # (see "Signing the macOS app" in the README), either:
@@ -27,9 +31,25 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  MIRROR_REPO: bbergdoll/TDMSee-rs
 
 jobs:
+  # Find problems that would stop publishing before spending time on the builds.
+  check:
+    runs-on: [self-hosted, Linux, X64]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Check the release can go to GitHub
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          PRIVATE_HOSTS: ${{ vars.PRIVATE_HOSTS }}
+        run: scripts/ci/mirror-to-github.sh check
+
   build:
+    needs: check
     strategy:
       fail-fast: false
       matrix:
@@ -210,10 +230,47 @@ jobs:
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
           Copy-Item target/${{ matrix.target }}/release/tdmsee.exe, target/${{ matrix.target }}/release/tdmsee-gui.exe, README.md, LICENSE "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
-      - uses: softprops/action-gh-release@v3
+      # v3: later versions refuse to run on servers other than github.com.
+      - uses: actions/upload-artifact@v3
         with:
-          files: |
+          name: release-${{ matrix.target }}
+          path: |
             dist/*.tar.gz
             dist/*.zip
             dist/*.rpm
             dist/*.deb
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: [self-hosted, Linux, X64]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v3
+        with:
+          path: release-files
+      - name: Check every platform is there
+        run: |
+          for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-apple-darwin; do
+            ls "release-files/release-$target"/*
+          done
+      - name: Publish the release here
+        env:
+          RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          scripts/ci/publish-release.py "${{ github.api_url }}" "${{ github.repository }}"
+          "$GITHUB_REF_NAME" release-files/*/*
+      - name: Push main and the tag to GitHub
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          PRIVATE_HOSTS: ${{ vars.PRIVATE_HOSTS }}
+        run: scripts/ci/mirror-to-github.sh push
+      - name: Publish the release on GitHub
+        env:
+          RELEASE_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+        run: >-
+          scripts/ci/publish-release.py https://api.github.com "$MIRROR_REPO"
+          "$GITHUB_REF_NAME" release-files/*/*

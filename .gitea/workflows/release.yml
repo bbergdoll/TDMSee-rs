@@ -123,6 +123,8 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
+          # cargo-bundle builds against OpenSSL.
+          scripts/ci/install-linux-deps.sh libssl-dev
           # Not --locked: cargo-bundle 0.12.0's lockfile pins openssl-sys 0.9.113, which
           # rejects OpenSSL 4 (Ubuntu 26.10). A fresh resolve gets openssl-sys 0.9.118+.
           cargo install cargo-bundle
@@ -156,6 +158,10 @@ jobs:
               echo "signed=true" >> "$GITHUB_OUTPUT"
               echo "source=runner" >> "$GITHUB_OUTPUT"
             else
+              echo "Signing identities this runner can see ($(whoami) on $(hostname)):"
+              security find-identity -v -p codesigning || true
+              echo "Keychains searched:"
+              security list-keychains -d user || true
               echo "::warning::No Developer ID Application certificate in this Mac's keychain and MACOS_CERTIFICATE_P12_BASE64 is not set: the macOS app will be unsigned and other Macs will refuse to open it. See \"Signing the macOS app\" in the README."
               echo "signed=false" >> "$GITHUB_OUTPUT"
             fi

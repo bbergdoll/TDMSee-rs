@@ -139,6 +139,8 @@ jobs:
           # cargo-bundle ignores -p and builds the crate in the current directory.
           # Only the .app: the default also builds a .dmg with hdiutil, which is flaky on CI.
           (cd crates/tdmsee-gui && cargo bundle --release --format osx --target ${{ matrix.target }})
+          # Before signing: without this, macOS draws a grey border around the icon.
+          scripts/macos-icon.sh "target/${{ matrix.target }}/release/bundle/osx/TDMSee.app"
       - name: Find the signing certificate
         id: certificate
         if: runner.os == 'macOS'

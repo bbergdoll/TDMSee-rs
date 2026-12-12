@@ -125,9 +125,7 @@ jobs:
         run: |
           # cargo-bundle builds against OpenSSL.
           scripts/ci/install-linux-deps.sh libssl-dev
-          # Not --locked: cargo-bundle 0.12.0's lockfile pins openssl-sys 0.9.113, which
-          # rejects OpenSSL 4 (Ubuntu 26.10). A fresh resolve gets openssl-sys 0.9.118+.
-          cargo install cargo-bundle
+          scripts/ci/install-cargo-bundle.sh
           # cargo-bundle ignores -p and builds the crate in the current directory.
           (cd crates/tdmsee-gui && cargo bundle --release --format deb --target ${{ matrix.target }})
           cp target/${{ matrix.target }}/release/bundle/deb/*.deb dist/

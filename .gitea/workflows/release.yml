@@ -3,13 +3,14 @@ name: Release
 # Push a tag such as v0.1.2 to build TDMSee for every platform and attach the
 # archives, the macOS app, and the Linux .deb and .rpm to a release here and on
 # GitHub. The tag must be on main and match the version in Cargo.toml. GitHub's main
-# and the tag are pushed only once every platform has built ("Releases" in the README).
+# and the tag are pushed only once every platform has built ("Releases" in
+# docs/DEVELOPMENT.md).
 #
 # Needs the secret GH_RELEASE_TOKEN (a GitHub token that can write the repository's
 # contents) and the variable PRIVATE_HOSTS (names that must not reach GitHub).
 #
 # The macOS app is signed with a Developer ID certificate and notarized by Apple
-# (see "Signing the macOS app" in the README), either:
+# (see "Signing the macOS app" in docs/DEVELOPMENT.md), either:
 #   - with the certificate in the runner Mac's keychain and a notarytool profile
 #     saved there with `xcrun notarytool store-credentials tdmsee-notary`
 #     (repository variables MACOS_SIGNING_IDENTITY and NOTARY_PROFILE override
@@ -162,7 +163,7 @@ jobs:
               security find-identity -v -p codesigning || true
               echo "Keychains searched:"
               security list-keychains -d user || true
-              echo "::warning::No Developer ID Application certificate in this Mac's keychain and MACOS_CERTIFICATE_P12_BASE64 is not set: the macOS app will be unsigned and other Macs will refuse to open it. See \"Signing the macOS app\" in the README."
+              echo "::warning::No Developer ID Application certificate in this Mac's keychain and MACOS_CERTIFICATE_P12_BASE64 is not set: the macOS app will be unsigned and other Macs will refuse to open it. See \"Signing the macOS app\" in docs/DEVELOPMENT.md."
               echo "signed=false" >> "$GITHUB_OUTPUT"
             fi
             exit 0
@@ -201,7 +202,7 @@ jobs:
           if ! scripts/macos-sign.sh \
               "target/${{ matrix.target }}/release/bundle/osx/TDMSee.app" \
               "target/${{ matrix.target }}/release/tdmsee"; then
-            echo "::error::Signing or notarization failed. On the runner Mac: stay logged in so the login keychain is unlocked, allow codesign to use the Developer ID key (\"Always Allow\"), and save the notarization profile once with: xcrun notarytool store-credentials ${NOTARY_PROFILE:-tdmsee-notary}. See \"Signing the macOS app\" in the README."
+            echo "::error::Signing or notarization failed. On the runner Mac: stay logged in so the login keychain is unlocked, allow codesign to use the Developer ID key (\"Always Allow\"), and save the notarization profile once with: xcrun notarytool store-credentials ${NOTARY_PROFILE:-tdmsee-notary}. See \"Signing the macOS app\" in docs/DEVELOPMENT.md."
             exit 1
           fi
       - name: Package (macOS)

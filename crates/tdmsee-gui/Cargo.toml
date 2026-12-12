@@ -19,6 +19,10 @@ serde.workspace = true
 serde_json.workspace = true
 unicode-segmentation = "1"
 
+# Embeds the icon in tdmsee-gui.exe; see build.rs. GPUI uses the same crate.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
 # Run `cargo bundle --release` from this directory to build TDMSee.app (macOS) or a
 # .deb and AppImage (Linux). cargo-bundle runs a plain `cargo build` and ignores
 # `-p`, so from the workspace root it would build only the default members.

@@ -159,3 +159,21 @@ pub fn segment(id: impl Into<ElementId>, active: bool, theme: &Theme) -> Statefu
         .when(active, |el| el.shadow_sm())
         .cursor_pointer()
 }
+
+/// A shortcut for `action`, active everywhere or only in a key `context`. Unlike
+/// `KeyBinding::new`, which panics on it, this understands `secondary-`: Command on
+/// macOS and Control elsewhere.
+pub fn key_binding(
+    keys: &str,
+    action: impl gpui::Action,
+    context: Option<&str>,
+    cx: &gpui::App,
+) -> gpui::KeyBinding {
+    let context = context.map(|context| {
+        gpui::KeyBindingContextPredicate::parse(context)
+            .expect("invalid key context")
+            .into()
+    });
+    gpui::KeyBinding::load(keys, Box::new(action), context, false, None, cx)
+        .expect("invalid shortcut")
+}

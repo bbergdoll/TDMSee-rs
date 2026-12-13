@@ -174,7 +174,7 @@ impl AppView {
         self.rename_input
             .update(cx, |input, cx| input.set_text(title, cx));
         let handle = self.rename_input.read(cx).focus_handle(cx);
-        window.focus(&handle);
+        window.focus(&handle, cx);
         cx.notify();
     }
 
@@ -280,7 +280,7 @@ impl AppView {
                     .collect()
             }),
         )
-        .track_scroll(self.table_scroll.clone())
+        .track_scroll(&self.table_scroll)
         .flex_1();
 
         // Header and rows share one horizontal scroll, so they cannot drift apart.

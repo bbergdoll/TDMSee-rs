@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     fill, point, px, size, App, Bounds, ContentMask, Hsla, PathBuilder, Pixels, Point,
-    SharedString, TextRun, Window,
+    SharedString, TextAlign, TextRun, Window,
 };
 use tdms::{ChannelId, ChannelWindow};
 
@@ -795,7 +795,15 @@ fn paint_text(
         Align::Right => origin.x - line.width,
         Align::Center => origin.x - line.width / 2.,
     };
-    line.paint(point(x, origin.y), px(14.), window, cx).ok();
+    line.paint(
+        point(x, origin.y),
+        px(14.),
+        TextAlign::Left,
+        None,
+        window,
+        cx,
+    )
+    .ok();
 }
 
 #[cfg(test)]

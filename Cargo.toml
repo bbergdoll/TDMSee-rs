@@ -8,7 +8,7 @@ version = "0.1.6"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/bbergdoll/TDMSee-rs"
-rust-version = "1.88"
+rust-version = "1.100"
 
 [workspace.dependencies]
 tdms = { path = "crates/tdms", package = "tdmsee-core" }
@@ -17,7 +17,10 @@ anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 clap = { version = "4", features = ["derive"] }
-gpui = "0.2.2"
+gpui = "0.3.0"
+# The windowing backends. Its defaults leave out macOS text rendering and both Linux
+# display servers, so they are named here.
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 
 [profile.release]
 lto = "thin"

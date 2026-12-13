@@ -5459,7 +5459,7 @@ dependencies = [
 
 [[package]]
 name = "tdmsee-cli"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -5470,16 +5470,17 @@ dependencies = [
 
 [[package]]
 name = "tdmsee-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "memmap2",
 ]
 
 [[package]]
 name = "tdmsee-gui"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "anyhow",
+ "embed-resource",
  "futures",
  "gpui",
  "serde",

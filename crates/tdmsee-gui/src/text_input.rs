@@ -6,13 +6,14 @@ use std::ops::Range;
 use gpui::{
     actions, div, fill, point, prelude::*, px, relative, size, App, Bounds, ClipboardItem, Context,
     CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString, Style,
-    Subscription, TextRun, UTF16Selection, UnderlineStyle, Window,
+    FocusHandle, Focusable, GlobalElementId, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, Subscription,
+    TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::{with_alpha, Theme};
+use crate::ui::key_binding;
 
 actions!(
     text_input,
@@ -39,20 +40,20 @@ const CONTEXT: &str = "TextInput";
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some(CONTEXT);
     cx.bind_keys([
-        KeyBinding::new("backspace", Backspace, ctx),
-        KeyBinding::new("delete", Delete, ctx),
-        KeyBinding::new("left", Left, ctx),
-        KeyBinding::new("right", Right, ctx),
-        KeyBinding::new("shift-left", SelectLeft, ctx),
-        KeyBinding::new("shift-right", SelectRight, ctx),
-        KeyBinding::new("secondary-a", SelectAll, ctx),
-        KeyBinding::new("secondary-v", Paste, ctx),
-        KeyBinding::new("secondary-c", Copy, ctx),
-        KeyBinding::new("secondary-x", Cut, ctx),
-        KeyBinding::new("home", Home, ctx),
-        KeyBinding::new("end", End, ctx),
-        KeyBinding::new("enter", Submit, ctx),
-        KeyBinding::new("escape", Cancel, ctx),
+        key_binding("backspace", Backspace, ctx, cx),
+        key_binding("delete", Delete, ctx, cx),
+        key_binding("left", Left, ctx, cx),
+        key_binding("right", Right, ctx, cx),
+        key_binding("shift-left", SelectLeft, ctx, cx),
+        key_binding("shift-right", SelectRight, ctx, cx),
+        key_binding("secondary-a", SelectAll, ctx, cx),
+        key_binding("secondary-v", Paste, ctx, cx),
+        key_binding("secondary-c", Copy, ctx, cx),
+        key_binding("secondary-x", Cut, ctx, cx),
+        key_binding("home", Home, ctx, cx),
+        key_binding("end", End, ctx, cx),
+        key_binding("enter", Submit, ctx, cx),
+        key_binding("escape", Cancel, ctx, cx),
     ]);
 }
 
@@ -183,7 +184,7 @@ impl TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         self.is_selecting = true;
         if event.modifiers.shift {
             self.select_to(self.index_for_mouse_position(event.position), cx);
@@ -457,14 +458,6 @@ struct PrepaintState {
     selection: Option<PaintQuad>,
 }
 
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for TextElement {
     type RequestLayoutState = ();
     type PrepaintState = PrepaintState;
@@ -611,7 +604,15 @@ impl Element for TextElement {
         }
         let line = prepaint.line.take().unwrap();
         let origin = point(bounds.origin.x + prepaint.offset, bounds.origin.y);
-        line.paint(origin, window.line_height(), window, cx).ok();
+        line.paint(
+            origin,
+            window.line_height(),
+            TextAlign::Left,
+            None,
+            window,
+            cx,
+        )
+        .ok();
         if focus_handle.is_focused(window) {
             if let Some(cursor) = prepaint.cursor.take() {
                 window.paint_quad(cursor);

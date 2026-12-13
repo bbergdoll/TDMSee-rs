@@ -29,10 +29,10 @@ command line tool.
 
 ## Building
 
-Install a current stable Rust toolchain (1.88 or newer) from <https://rustup.rs>, then:
+Install a current stable Rust toolchain (1.100 or newer) from <https://rustup.rs>, then:
 
 ```sh
-cargo build --release            # builds the CLI and the app
+cargo build --release --workspace   # builds the CLI and the app
 cargo run --release -p tdmsee-gui -- path/to/file.tdms
 cargo run --release -p tdmsee-cli -- info path/to/file.tdms
 ```

@@ -3,6 +3,7 @@ name = "tdmsee-gui"
 description = "TDMSee desktop viewer for NI TDMS files, built with GPUI"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
@@ -14,6 +15,7 @@ path = "src/main.rs"
 tdms.workspace = true
 anyhow.workspace = true
 gpui.workspace = true
+gpui_platform.workspace = true
 futures = "0.3"
 serde.workspace = true
 serde_json.workspace = true

@@ -118,7 +118,7 @@ impl AppView {
                     .collect()
             }),
         )
-        .track_scroll(self.sidebar_scroll.clone())
+        .track_scroll(&self.sidebar_scroll)
         .size_full()
         .py(px(4.));
 

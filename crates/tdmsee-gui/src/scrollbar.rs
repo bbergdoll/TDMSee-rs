@@ -106,7 +106,7 @@ impl Geometry {
 /// True when the area tracked by `handle` can scroll along `axis`, as of the last
 /// frame it was laid out.
 pub fn can_scroll(handle: &ScrollHandle, axis: Axis) -> bool {
-    axis.length(handle.max_offset()) > 0.5
+    axis.of(handle.max_offset()) > 0.5
 }
 
 /// A scrollbar for the area tracked by `handle`. `drag` remembers where the thumb
@@ -215,7 +215,7 @@ pub fn scrollbar(
 fn geometry(handle: &ScrollHandle, axis: Axis, track: Bounds<Pixels>) -> Option<Geometry> {
     Geometry::new(
         axis.length(handle.bounds().size),
-        axis.length(handle.max_offset()),
+        axis.of(handle.max_offset()),
         -axis.of(handle.offset()),
         axis.of(track.origin),
         axis.length(track.size),

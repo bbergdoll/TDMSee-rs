@@ -24,10 +24,7 @@ mod window_frame;
 use std::path::PathBuf;
 
 use futures::StreamExt;
-use gpui::{
-    px, size, App, AppContext, Application, Bounds, KeyBinding, TitlebarOptions, WindowBounds,
-    WindowOptions,
-};
+use gpui::{px, size, App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
 
 use app::*;
 use theme::Theme;
@@ -38,7 +35,7 @@ fn main() {
     // Files opened from Finder ("Open With", double-click) arrive as URLs rather
     // than arguments; forward them to the window once it exists.
     let (open_tx, mut open_rx) = futures::channel::mpsc::unbounded::<PathBuf>();
-    let app = Application::new();
+    let app = gpui_platform::application();
     app.on_open_urls(move |urls| {
         for path in urls.iter().filter_map(|url| file_url_to_path(url)) {
             let _ = open_tx.unbounded_send(path);
@@ -48,24 +45,24 @@ fn main() {
     app.run(move |cx: &mut App| {
         text_input::bind_keys(cx);
         cx.bind_keys([
-            KeyBinding::new("secondary-o", Open, None),
-            KeyBinding::new("secondary-shift-e", ExportCsv, None),
-            KeyBinding::new("secondary-enter", ApplyWindow, None),
-            KeyBinding::new("secondary-[", PreviousWindow, None),
-            KeyBinding::new("secondary-]", NextWindow, None),
-            KeyBinding::new("secondary-=", ZoomIn, None),
-            KeyBinding::new("secondary--", ZoomOut, None),
-            KeyBinding::new("secondary-0", ResetZoom, None),
-            KeyBinding::new("secondary-z", UndoZoom, None),
-            KeyBinding::new("secondary-shift-z", RedoZoom, None),
-            KeyBinding::new("alt-secondary-i", ToggleInspector, None),
-            KeyBinding::new("secondary-t", AddTab, None),
-            KeyBinding::new("secondary-q", Quit, None),
+            ui::key_binding("secondary-o", Open, None, cx),
+            ui::key_binding("secondary-shift-e", ExportCsv, None, cx),
+            ui::key_binding("secondary-enter", ApplyWindow, None, cx),
+            ui::key_binding("secondary-[", PreviousWindow, None, cx),
+            ui::key_binding("secondary-]", NextWindow, None, cx),
+            ui::key_binding("secondary-=", ZoomIn, None, cx),
+            ui::key_binding("secondary--", ZoomOut, None, cx),
+            ui::key_binding("secondary-0", ResetZoom, None, cx),
+            ui::key_binding("secondary-z", UndoZoom, None, cx),
+            ui::key_binding("secondary-shift-z", RedoZoom, None, cx),
+            ui::key_binding("alt-secondary-i", ToggleInspector, None, cx),
+            ui::key_binding("secondary-t", AddTab, None, cx),
+            ui::key_binding("secondary-q", Quit, None, cx),
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         // Closing the window ends the app, except on macOS, where apps stay open.
         #[cfg(not(target_os = "macos"))]
-        cx.on_window_closed(|cx| {
+        cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
             }
@@ -75,43 +72,42 @@ fn main() {
         update_menus(&settings::Settings::load(), cx);
 
         let bounds = Bounds::centered(None, size(px(1280.), px(900.)), cx);
-        let window = cx
-            .open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    titlebar: Some(TitlebarOptions {
-                        title: Some("TDMSee".into()),
-                        ..Default::default()
-                    }),
-                    app_id: Some("TDMSee".into()),
-                    // On Linux the app draws its own title bar (see window_frame).
-                    // Asking the compositor for one leaves the window frameless on
-                    // Wayland desktops that draw none, such as GNOME, and GPUI
-                    // cannot tell that apart from a compositor-drawn frame.
-                    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-                    window_decorations: Some(gpui::WindowDecorations::Client),
-                    // A channel table wants room; below this the panes start clipping.
-                    window_min_size: Some(size(px(900.), px(600.))),
+        let window = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("TDMSee".into()),
                     ..Default::default()
-                },
-                |window, cx| {
-                    cx.set_global(Theme::for_appearance(window.appearance()));
-                    cx.new(|cx| AppView::new(window, cx))
-                },
-            )
-            .expect("failed to open the TDMSee window");
-
-        window
-            .update(cx, |view, window, cx| {
-                window.focus(&view.focus_handle);
-                if let Some(path) = initial_file.clone() {
-                    view.open_file(path, cx);
-                }
-                cx.activate(true);
-            })
-            .ok();
+                }),
+                app_id: Some("TDMSee".into()),
+                // On Linux the app draws its own title bar (see window_frame).
+                // Asking the compositor for one leaves the window frameless on
+                // Wayland desktops that draw none, such as GNOME, and GPUI
+                // cannot tell that apart from a compositor-drawn frame.
+                #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                window_decorations: Some(gpui::WindowDecorations::Client),
+                // A channel table wants room; below this the panes start clipping.
+                window_min_size: Some(size(px(900.), px(600.))),
+                ..Default::default()
+            },
+            |window, cx| {
+                cx.set_global(Theme::for_appearance(window.appearance()));
+                cx.new(|cx| AppView::new(window, cx))
+            },
+        );
 
         cx.spawn(async move |cx| {
+            let window = window.await.expect("failed to open the TDMSee window");
+            window
+                .update(cx, |view, window, cx| {
+                    window.focus(&view.focus_handle, cx);
+                    if let Some(path) = initial_file {
+                        view.open_file(path, cx);
+                    }
+                    cx.activate(true);
+                })
+                .ok();
+
             while let Some(path) = open_rx.next().await {
                 window
                     .update(cx, |view, _, cx| view.open_file(path, cx))

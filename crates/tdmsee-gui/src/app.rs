@@ -809,6 +809,7 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
     cx.set_menus(vec![
         Menu {
             name: "TDMSee".into(),
+            disabled: false,
             items: vec![
                 MenuItem::action("About TDMSee", About),
                 MenuItem::separator(),
@@ -817,10 +818,12 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
         },
         Menu {
             name: "File".into(),
+            disabled: false,
             items: vec![
                 MenuItem::action("Open…", Open),
                 MenuItem::submenu(Menu {
                     name: "Open Recent".into(),
+                    disabled: false,
                     items: recent,
                 }),
                 MenuItem::separator(),
@@ -829,6 +832,7 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
         },
         Menu {
             name: "View".into(),
+            disabled: false,
             items: vec![
                 MenuItem::action("Table", ShowTable),
                 MenuItem::action("Graph", ShowGraph),
@@ -845,6 +849,7 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
                 MenuItem::action("Cursor", ToggleCursor),
                 MenuItem::submenu(Menu {
                     name: "Chart Style".into(),
+                    disabled: false,
                     items: vec![
                         MenuItem::action("Line", ChartStyleLine),
                         MenuItem::action("Points", ChartStylePoints),
@@ -853,6 +858,7 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
                 }),
                 MenuItem::submenu(Menu {
                     name: "Zoom Mode".into(),
+                    disabled: false,
                     items: vec![
                         MenuItem::action("X-Axis Only", ZoomModeXOnly),
                         MenuItem::action("X and Y", ZoomModeXAndY),
@@ -864,6 +870,7 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
         },
         Menu {
             name: "Window".into(),
+            disabled: false,
             items: vec![
                 MenuItem::action("New Analysis Tab", AddTab),
                 MenuItem::separator(),
@@ -874,6 +881,7 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
         },
         Menu {
             name: "Help".into(),
+            disabled: false,
             items: vec![MenuItem::action("TDMSee Help", Help)],
         },
     ]);

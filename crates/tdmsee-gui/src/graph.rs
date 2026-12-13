@@ -16,7 +16,7 @@ use std::time::Instant;
 
 use gpui::{
     canvas, div, prelude::*, px, ClickEvent, Context, CursorStyle, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollDelta, ScrollWheelEvent, Window,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollDelta, ScrollEvent, Window,
 };
 
 use crate::app::{AppView, Popup, ZoomAction};
@@ -213,7 +213,7 @@ impl AppView {
                     .on_mouse_move(cx.listener(Self::plot_move))
                     .on_mouse_up(MouseButton::Left, cx.listener(Self::plot_up))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(Self::plot_up))
-                    .on_scroll_wheel(cx.listener(Self::plot_scroll))
+                    .on_scroll(cx.listener(Self::plot_scroll))
                     .into_any_element()
             }
             _ => div()
@@ -342,7 +342,7 @@ impl AppView {
         cx.notify();
     }
 
-    fn plot_scroll(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn plot_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let (_, x, y) = self.chart_domains(cx);
         let (Some(x), Some(y)) = (x, y) else { return };
         let Some(at) = self.chart.fraction_at(event.position) else {
@@ -355,7 +355,7 @@ impl AppView {
             ScrollDelta::Lines(l) => (f64::from(l.x), f64::from(l.y), false),
         };
         let before = self.chart.viewport();
-        let zooms = self.settings.chart_tool == ChartTool::Zoom || event.modifiers.secondary();
+        let zooms = self.settings.chart_tool == ChartTool::Zoom || event.modifiers.secondary(cx);
         if zooms {
             if dy == 0. {
                 return;

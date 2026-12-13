@@ -29,7 +29,7 @@ command line tool.
 
 ## Building
 
-Install a current stable Rust toolchain (1.88 or newer) from <https://rustup.rs>, then:
+Install a current stable Rust toolchain (1.100 or newer) from <https://rustup.rs>, then:
 
 ```sh
 cargo build --release            # builds the CLI and the app

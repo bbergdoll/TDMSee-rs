@@ -254,11 +254,11 @@ fn sample_file_opens() {
     let file = reader.file_model();
     // The Swift reader also listed the file object "/" as a nameless third group,
     // which hid these file properties.
-    assert_eq!((file.groups.len(), file.channel_count()), (2, 198));
+    assert_eq!((file.groups.len(), file.channel_count()), (2, 18));
     assert!(file
         .properties
         .iter()
-        .any(|p| p.name == "author" && p.value == "example"));
+        .any(|p| p.name == "author" && p.value == "scripts/make_sample_tdms.py"));
     assert!(
         reader.is_complete(),
         "one segment: the head walk finishes on open"

@@ -24,6 +24,7 @@ command line tool.
 | `crates/tdmsee-gui` | `tdmsee-gui`, the desktop app |
 | `testdata/` | Sample files used by the tests |
 | `scripts/make_test_tdms.py` | Regenerates `testdata/TDMSee Test Coverage.tdms` |
+| `scripts/make_sample_tdms.py` | Regenerates `testdata/Sample TDMS File.tdms` (made-up data) |
 | `packaging/` | Linux desktop entry and `.tdms` MIME type |
 | `scripts/` | Test data, macOS icon and signing, and CI scripts |
 
@@ -269,7 +270,7 @@ cargo test --workspace
 The reader tests check every channel of `testdata/TDMSee Test Coverage.tdms` against
 the values `scripts/make_test_tdms.py` wrote into it, and they build synthetic files for
 crashed writers, appended logs, DAQmx data and objects that drop out of the list. During
-the port, both sample files were also compared value by value with
+the port, the coverage file and an earlier sample file were also compared value by value with
 [npTDMS](https://github.com/adamreeve/npTDMS); they matched exactly.
 
 ## Changes from the Swift app

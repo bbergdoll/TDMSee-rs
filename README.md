@@ -1,30 +1,76 @@
-# TDMSee
+<p align="center"><img src="crates/tdmsee-gui/assets/icons/icon_256.png" width="112" alt="TDMSee icon"></p>
 
-TDMSee opens National Instruments TDMS files on Windows, macOS and Linux, so you can
-browse, plot and export your measurements without LabVIEW or DIAdem.
+<h1 align="center">TDMSee</h1>
 
-- See every group and channel, and search them by name
-- View channels as a table or an interactive graph
-- Check units, properties and statistics
-- Export to CSV
-- Open multi-gigabyte files immediately
+<p align="center"><b>A fast, free viewer for National Instruments TDMS files.</b><br>
+Browse, plot and export your measurements without LabVIEW or DIAdem, on Windows, macOS and Linux.</p>
 
-There is also a [command line tool](#command-line), `tdmsee`.
+<p align="center">
+  <a href="https://github.com/bbergdoll/TDMSee-rs/releases/latest"><img src="https://img.shields.io/github/v/release/bbergdoll/TDMSee-rs?label=version&color=0d9488" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Windows-x64-0d9488" alt="Windows x64">
+  <img src="https://img.shields.io/badge/macOS-Apple%20silicon-0d9488" alt="macOS on Apple silicon">
+  <img src="https://img.shields.io/badge/Linux-x64-0d9488" alt="Linux x64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0d9488" alt="MIT license"></a>
+</p>
 
-## Installing
+<p align="center"><img src=".github/assets/graph.jpg" alt="TDMSee plotting the air temperature of two weather stations, with each channel's properties and statistics in the inspector"></p>
 
-Download the file for your system from the
-[latest release](https://github.com/bbergdoll/TDMSee-rs/releases/latest):
+<div align="center">
+
+### Download
 
 | System | File | To install |
-|---|---|---|
-| Windows | `…-windows-msvc.zip` | Unzip it and run `tdmsee-gui.exe` |
-| macOS (Apple silicon) | `TDMSee-…-macos-arm64.zip` | Unzip it and move TDMSee to Applications |
-| Debian, Ubuntu | `.deb` | `sudo apt install ./tdmsee-gui_*.deb` |
-| Fedora, RHEL, openSUSE | `.rpm` | Install it with your package manager, such as `sudo dnf install ./tdmsee-*.rpm` |
-| Other Linux | `…-linux-gnu.tar.gz` | Unpack it and run `tdmsee-gui` |
+| --- | --- | --- |
+| **Windows** | `…-windows-msvc.zip` | Unzip it and run `tdmsee-gui.exe` |
+| **macOS** (Apple silicon) | `TDMSee-…-macos-arm64.zip` | Unzip it and move TDMSee to Applications |
+| **Debian, Ubuntu** | `.deb` | `sudo apt install ./tdmsee-gui_*.deb` |
+| **Fedora, RHEL, openSUSE** | `.rpm` | `sudo dnf install ./tdmsee-*.rpm` |
+| **Other Linux** | `…-linux-gnu.tar.gz` | Unpack it and run `tdmsee-gui` |
 
-The Linux builds are for 64-bit Intel/AMD computers and need a Vulkan graphics driver.
+**[Get the latest release](https://github.com/bbergdoll/TDMSee-rs/releases/latest)** · [Command line tool](#command-line) · [Build from source](docs/DEVELOPMENT.md)
+
+</div>
+
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><h3>2 ms</h3>to open a 1.9 GB log<br>and list its channels</td>
+    <td align="center" width="25%"><h3>0.6 ms</h3>to read 100,000 samples<br><sub>at the start or the end</sub></td>
+    <td align="center" width="25%"><h3>3</h3>platforms, one app<br><sub>Windows, macOS, Linux</sub></td>
+    <td align="center" width="25%"><h3>0</h3>NI software needed<br><sub>free and open source</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>Timings from the reader's benchmark on a 60-million-sample log; <a href="docs/DEVELOPMENT.md#performance">how they were measured</a>.</sub></p>
+
+## Why TDMSee
+
+- **Big files open at once.** TDMSee reads the start of the file, shows the channel list
+  and the first samples, and indexes the rest in the background while you work.
+- **Anywhere in a channel costs the same.** Jumping to sample 700,000,000 is as quick
+  as looking at sample 0, because only the part you're viewing is read.
+- **Spikes don't disappear.** The graph keeps each pixel's minimum and maximum when it
+  thins out data, so a single-sample glitch stays visible at any zoom.
+- **It's yours.** No account, no license server and no telemetry. A pure-Rust TDMS
+  reader with a native, GPU-rendered interface built on [GPUI](https://www.gpui.rs).
+
+## Features
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src=".github/assets/zoom.jpg" alt="A vibration channel zoomed in to under a second of data"><br><b>Zoom into any detail</b><br>Drag a rectangle, click or scroll to zoom, and undo a step at a time.</td>
+    <td width="33%" valign="top"><img src=".github/assets/table.jpg" alt="Two temperature channels side by side in the table view"><br><b>Table view</b><br>The exact values of every selected channel, side by side.</td>
+    <td width="33%" valign="top"><img src=".github/assets/filter.jpg" alt="The channel list filtered to wind speed channels with the wildcard *Wind*"><br><b>Wildcard filter</b><br>Narrow hundreds of channels down to the ones you need.</td>
+  </tr>
+</table>
+
+- **Channel browser**: every group and channel, with a wildcard filter (`CAN*`, `LIN_?1`).
+- **Table and graph**: zoom and pan tools, undo zoom, a value cursor, and line or point styles.
+- **Analysis tabs**: each with its own channels and its own table or graph, to compare views side by side.
+- **Inspector**: file and channel properties, units, sample rate, and min, max, mean and standard deviation.
+- **CSV export** of the selected channels over the range you're viewing.
+- **Wide format support**: interleaved and big-endian data, strings, timestamps,
+  complex values, files cut short by a crashed writer, and DAQmx raw data with its scaling.
+- **A command line tool**, `tdmsee`, for scripts and terminals.
 
 ## Using TDMSee
 
@@ -39,7 +85,8 @@ The Linux builds are for 64-bit Intel/AMD computers and need a Vulkan graphics d
 A count such as `~1,200,000` is an estimate. It becomes exact once TDMSee has finished
 reading through the file in the background, and you can keep working meanwhile.
 
-### Moving through a long recording
+<details>
+<summary><b>Moving through a long recording</b></summary>
 
 TDMSee shows one part of a channel at a time. The bar along the bottom controls which:
 
@@ -48,7 +95,10 @@ TDMSee shows one part of a channel at a time. The bar along the bottom controls 
   them. The menu beside Points has common sizes and the whole channel.
 - **‹** and **›** step back and forward. **⏮** and **⏭** jump to the start and end.
 
-### Working with the graph
+</details>
+
+<details>
+<summary><b>Working with the graph</b></summary>
 
 - **Zoom tool:** drag a rectangle to zoom into it, click to zoom in or out, or scroll.
   The magnifier button switches clicking between in and out.
@@ -58,24 +108,22 @@ TDMSee shows one part of a channel at a time. The bar along the bottom controls 
 - **Cursor** shows each channel's value under the pointer.
 - **Chart Style** draws lines, points or both.
 
-### Comparing views
+</details>
+
+<details>
+<summary><b>Tabs, properties and statistics</b></summary>
 
 Click **+** to add a tab. Each tab has its own channels and its own table or graph.
 Double-click a tab to rename it.
-
-### Properties and statistics
 
 The inspector on the right shows the file's properties and each selected channel's unit,
 sample rate, minimum, maximum, mean and standard deviation. Statistics cover only the
 range being shown, not the whole channel.
 
-### Good to know
+</details>
 
-- Times are shown in UTC.
-- Scaling stored in the file's NI properties is applied only to raw DAQmx data. Other
-  channels show the values as stored.
-
-### Keyboard shortcuts
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
 
 On macOS, use ⌘ in place of Ctrl and Option in place of Alt.
 
@@ -91,6 +139,8 @@ On macOS, use ⌘ in place of Ctrl and Option in place of Alt.
 | Ctrl+scroll | Zoom around the pointer, with either tool |
 | Ctrl+Alt+I | Show or hide the inspector |
 | Ctrl+Q | Quit |
+
+</details>
 
 ## Command line
 
@@ -110,10 +160,66 @@ Name channels as `Group/Channel`. Commands that read data use the first 100,000 
 unless you give `--start` and `--points`, or `--all` for everything. Run
 `tdmsee help <command>` for all the options.
 
+## FAQ
+
+<details>
+<summary><b>Does it change my data or apply NI scaling?</b></summary>
+
+TDMSee only reads files; it never writes to them. Scaling stored in the file's NI
+properties is applied to raw DAQmx data. Other channels show the values as stored.
+
+</details>
+
+<details>
+<summary><b>What time zone are timestamps in?</b></summary>
+
+UTC, shown as `yyyy-MM-dd HH:mm:ss.SSS`.
+
+</details>
+
+<details>
+<summary><b>Do the statistics cover the whole channel?</b></summary>
+
+No, only the range being shown. Set **Points** to the whole channel (from the menu
+beside it) to get statistics for all of it.
+
+</details>
+
+<details>
+<summary><b>What do I need to run it on Linux?</b></summary>
+
+A 64-bit Intel/AMD computer and a Vulkan graphics driver. Most desktops have one already.
+
+</details>
+
+<details>
+<summary><b>Can I use the reader in my own Rust program?</b></summary>
+
+Yes. The reader is the `tdmsee-core` crate in [`crates/tdms`](crates/tdms), with no
+dependencies on the app. The [developer guide](docs/DEVELOPMENT.md#the-tdms-reader)
+describes how it works.
+
+</details>
+
 ## Building and contributing
 
-See the [developer guide](docs/DEVELOPMENT.md).
+You need Rust (from [rustup.rs](https://rustup.rs)); the app also needs Xcode on macOS,
+the MSVC build tools on Windows, or a few development packages on Linux.
+
+```sh
+cargo run --release -p tdmsee-gui -- path/to/file.tdms   # the app
+cargo test --workspace                                    # tests
+```
+
+The [developer guide](docs/DEVELOPMENT.md) covers the platform requirements, packaging,
+releases, macOS signing and how the TDMS reader works.
+
+## Acknowledgements
+
+TDMSee is a Rust port of the original SwiftUI app. Its interface is built on
+[GPUI](https://www.gpui.rs), the UI framework of the Zed editor, and its reader was
+checked value by value against [npTDMS](https://github.com/adamreeve/npTDMS).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE).

@@ -252,12 +252,7 @@ impl AppView {
     // MARK: opening files
 
     pub fn prompt_open(&mut self, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Open".into()),
-        });
+        let paths = cx.prompt_for_paths(open_prompt_options());
         cx.spawn(async move |this, cx| match paths.await {
             Ok(Ok(Some(paths))) => {
                 if let Some(path) = paths.into_iter().next() {
@@ -786,6 +781,16 @@ pub enum ZoomAction {
     In,
     Out,
     Reset,
+}
+
+/// The file picker behind the Open command.
+pub fn open_prompt_options() -> PathPromptOptions {
+    PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: false,
+        prompt: Some("Open".into()),
+    }
 }
 
 /// Builds the menu bar (native on macOS). Rebuilt when Open Recent changes.

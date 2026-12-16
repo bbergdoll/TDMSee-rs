@@ -23,22 +23,44 @@ mod window_frame;
 
 use std::path::PathBuf;
 
+use futures::channel::mpsc::UnboundedSender;
 use futures::StreamExt;
-use gpui::{px, size, App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
+use gpui::{
+    px, size, App, AppContext, AsyncApp, Bounds, Task, TitlebarOptions, WindowBounds, WindowHandle,
+    WindowOptions,
+};
 
 use app::*;
 use theme::Theme;
+
+/// Something to show in the window, which is opened again first if it was closed.
+enum Request {
+    /// Just the window, as when the Dock icon is clicked.
+    Show,
+    File(PathBuf),
+    /// An entry of the Open Recent menu.
+    Recent(usize),
+}
 
 fn main() {
     let initial_file = std::env::args_os().nth(1).map(PathBuf::from);
 
     // Files opened from Finder ("Open With", double-click) arrive as URLs rather
     // than arguments; forward them to the window once it exists.
-    let (open_tx, mut open_rx) = futures::channel::mpsc::unbounded::<PathBuf>();
+    let (request_tx, mut request_rx) = futures::channel::mpsc::unbounded::<Request>();
     let app = gpui_platform::application();
-    app.on_open_urls(move |urls| {
-        for path in urls.iter().filter_map(|url| file_url_to_path(url)) {
-            let _ = open_tx.unbounded_send(path);
+    app.on_open_urls({
+        let requests = request_tx.clone();
+        move |urls| {
+            for path in urls.iter().filter_map(|url| file_url_to_path(url)) {
+                let _ = requests.unbounded_send(Request::File(path));
+            }
+        }
+    });
+    app.on_reopen({
+        let requests = request_tx.clone();
+        move |_| {
+            let _ = requests.unbounded_send(Request::Show);
         }
     });
 
@@ -60,6 +82,7 @@ fn main() {
             ui::key_binding("secondary-q", Quit, None, cx),
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
+        handle_open_without_window(request_tx, cx);
         // Closing the window ends the app, except on macOS, where apps stay open.
         #[cfg(not(target_os = "macos"))]
         cx.on_window_closed(|cx, _| {
@@ -71,31 +94,7 @@ fn main() {
         cx.set_global(Theme::light());
         update_menus(&settings::Settings::load(), cx);
 
-        let bounds = Bounds::centered(None, size(px(1280.), px(900.)), cx);
-        let window = cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("TDMSee".into()),
-                    ..Default::default()
-                }),
-                app_id: Some("TDMSee".into()),
-                // On Linux the app draws its own title bar (see window_frame).
-                // Asking the compositor for one leaves the window frameless on
-                // Wayland desktops that draw none, such as GNOME, and GPUI
-                // cannot tell that apart from a compositor-drawn frame.
-                #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-                window_decorations: Some(gpui::WindowDecorations::Client),
-                // A channel table wants room; below this the panes start clipping.
-                window_min_size: Some(size(px(900.), px(600.))),
-                ..Default::default()
-            },
-            |window, cx| {
-                cx.set_global(Theme::for_appearance(window.appearance()));
-                cx.new(|cx| AppView::new(window, cx))
-            },
-        );
-
+        let window = open_main_window(cx);
         cx.spawn(async move |cx| {
             let window = window.await.expect("failed to open the TDMSee window");
             window
@@ -108,14 +107,94 @@ fn main() {
                 })
                 .ok();
 
-            while let Some(path) = open_rx.next().await {
-                window
-                    .update(cx, |view, _, cx| view.open_file(path, cx))
-                    .ok();
+            // One at a time, so that several files opened together share a window.
+            while let Some(request) = request_rx.next().await {
+                if let Err(error) = handle_request(request, cx).await {
+                    eprintln!("failed to open the TDMSee window: {error}");
+                }
             }
         })
         .detach();
     });
+}
+
+fn open_main_window(cx: &mut App) -> Task<anyhow::Result<WindowHandle<AppView>>> {
+    let bounds = Bounds::centered(None, size(px(1280.), px(900.)), cx);
+    cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("TDMSee".into()),
+                ..Default::default()
+            }),
+            app_id: Some("TDMSee".into()),
+            // On Linux the app draws its own title bar (see window_frame).
+            // Asking the compositor for one leaves the window frameless on
+            // Wayland desktops that draw none, such as GNOME, and GPUI
+            // cannot tell that apart from a compositor-drawn frame.
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            window_decorations: Some(gpui::WindowDecorations::Client),
+            // A channel table wants room; below this the panes start clipping.
+            window_min_size: Some(size(px(900.), px(600.))),
+            ..Default::default()
+        },
+        |window, cx| {
+            cx.set_global(Theme::for_appearance(window.appearance()));
+            cx.new(|cx| AppView::new(window, cx))
+        },
+    )
+}
+
+/// Keeps the File menu's open commands working while no window is active. On macOS
+/// the app outlives its window, and a menu item with no handler is disabled. An
+/// active window handles these actions itself, before they get here.
+fn handle_open_without_window(requests: UnboundedSender<Request>, cx: &mut App) {
+    cx.on_action({
+        let requests = requests.clone();
+        move |_: &Open, cx| {
+            let requests = requests.clone();
+            let paths = cx.prompt_for_paths(open_prompt_options());
+            cx.spawn(async move |_| match paths.await {
+                // Cancelling leaves the app as it was, with no window.
+                Ok(Ok(Some(paths))) => {
+                    if let Some(path) = paths.into_iter().next() {
+                        let _ = requests.unbounded_send(Request::File(path));
+                    }
+                }
+                Ok(Err(error)) => eprintln!("failed to show the file picker: {error}"),
+                _ => {}
+            })
+            .detach();
+        }
+    });
+    cx.on_action(move |action: &OpenRecent, _| {
+        let _ = requests.unbounded_send(Request::Recent(action.index));
+    });
+}
+
+/// Brings the window forward, opening it if it was closed, and shows the request in it.
+async fn handle_request(request: Request, cx: &mut AsyncApp) -> anyhow::Result<()> {
+    let existing = cx.update(|cx| {
+        cx.windows()
+            .into_iter()
+            .find_map(|window| window.downcast::<AppView>())
+    });
+    let window = match existing {
+        Some(window) => window,
+        None => cx.update(open_main_window).await?,
+    };
+    window.update(cx, |view, window, cx| {
+        if existing.is_none() {
+            window.focus(&view.focus_handle, cx);
+        }
+        window.activate_window();
+        cx.activate(true);
+        match request {
+            Request::Show => {}
+            Request::File(path) => view.open_file(path, cx),
+            Request::Recent(index) => view.open_recent(index, cx),
+        }
+    })
 }
 
 /// `file:///Users/me/My%20Log.tdms` → `/Users/me/My Log.tdms`.

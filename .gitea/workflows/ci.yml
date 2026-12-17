@@ -58,14 +58,9 @@ jobs:
           [IO.File]::AppendAllText($env:GITHUB_PATH, "$dir\bin`n")
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Check the Metal toolchain
+      - name: Install the Metal toolchain
         if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          if ! xcrun -f metal >/dev/null 2>&1; then
-            echo "::error::GPUI needs Xcode's Metal toolchain on this runner. Install Xcode, then run: sudo xcode-select -s /Applications/Xcode.app && xcodebuild -downloadComponent MetalToolchain"
-            exit 1
-          fi
+        run: scripts/ci/install-metal-toolchain.sh
       - name: Install GPUI build dependencies
         if: runner.os == 'Linux'
         run: scripts/ci/install-linux-deps.sh

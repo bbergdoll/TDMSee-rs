@@ -122,10 +122,12 @@ Node.js (24 or later, which runs the actions) and:
   makes them run on more systems.
 - **Windows**: the Visual Studio C++ build tools and Git for Windows (its `bash` runs
   some steps; the workflows put it ahead of the WSL `bash` on `PATH`).
-- **macOS**: full Xcode (not just the command line tools) with its Metal toolchain, as
-  GPUI compiles Metal shaders: install Xcode, then run
-  `sudo xcode-select -s /Applications/Xcode.app` and
-  `xcodebuild -downloadComponent MetalToolchain`. `xcrun -f metal` should then print a path.
+- **macOS**: full Xcode (not just the command line tools), as GPUI compiles Metal
+  shaders: install Xcode, then run `sudo xcode-select -s /Applications/Xcode.app`.
+  Xcode's Metal toolchain is a separate download that goes missing when Xcode is
+  updated, so `scripts/ci/install-metal-toolchain.sh` installs it when needed (about
+  840 MB). To do it by hand, run `xcodebuild -downloadComponent MetalToolchain`;
+  `xcrun metal --version` should then print a version.
 
 Rust is installed by the workflows (via rustup) if the runner does not have it.
 

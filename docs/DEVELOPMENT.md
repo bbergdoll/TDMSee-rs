@@ -127,7 +127,8 @@ Node.js (24 or later, which runs the actions) and:
   Xcode's Metal toolchain is a separate download that goes missing when Xcode is
   updated, so `scripts/ci/install-metal-toolchain.sh` installs it when needed (about
   840 MB). To do it by hand, run `xcodebuild -downloadComponent MetalToolchain`;
-  `xcrun metal --version` should then print a version.
+  `xcrun metal --version` should then print a version. Releases also need Python
+  3.11 or newer (`brew install python`), which lays out the disk image's window.
 
 Rust is installed by the workflows (via rustup) if the runner does not have it.
 
@@ -150,7 +151,9 @@ in a GitHub release. It stops if:
 - the tag does not match the version in `Cargo.toml`, or is not on `main`;
 - GitHub's `main` has commits that are not here. Nothing is ever force-pushed, so bring
   GitHub contributions into `main` here instead of merging them there;
-- a file, the tag, or a commit new to GitHub contains one of the `PRIVATE_HOSTS`.
+- a file, the tag, or a commit new to GitHub contains one of the `PRIVATE_HOSTS`;
+- a certificate was found but the macOS app or its disk image can't be signed and
+  notarized.
 
 Set these up once in the Gitea repository (Settings › Actions):
 
@@ -188,7 +191,7 @@ the runner Mac once, logged in as the user the runner runs as:
    unlocked while you are logged in, so run the runner as a LaunchAgent for your user
    (not a system LaunchDaemon) and keep the session logged in.
 
-The next tag then publishes a signed, notarized `TDMSee-<version>-macos-arm64.zip`
+The next tag then publishes a signed, notarized `TDMSee-<version>-macos-arm64.dmg`
 and signs the `tdmsee` command line tool too. Without a certificate the macOS build is
 still published, named `…-unsigned`, with a warning in the run.
 
@@ -213,7 +216,14 @@ To sign a build by hand on your Mac, with the same certificate and profile:
 cd crates/tdmsee-gui && cargo bundle --release --format osx && cd ../..
 scripts/macos-icon.sh target/release/bundle/osx/TDMSee.app
 NOTARY_PROFILE=tdmsee-notary scripts/macos-sign.sh target/release/bundle/osx/TDMSee.app
+scripts/macos-dmg.sh target/release/bundle/osx/TDMSee.app dist/TDMSee.dmg
+NOTARY_PROFILE=tdmsee-notary scripts/macos-sign.sh dist/TDMSee.dmg
 ```
+
+The disk image opens to a window with the app, an arrow and a shortcut to
+Applications. Its background is `crates/tdmsee-gui/assets/dmg/background.svg`; after
+changing it, render the PNGs beside it with
+`cargo test -p tdmsee-gui dmg_background -- --ignored`.
 
 ## The TDMS reader
 

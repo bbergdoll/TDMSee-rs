@@ -224,3 +224,29 @@ fn paint(kind: Icon, color: Hsla, b: Bounds<Pixels>, window: &mut gpui::Window) 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Renders the macOS disk image background, assets/dmg/background.svg, to
+    /// background.png and background@2x.png beside it, which scripts/macos-dmg.sh
+    /// uses. Run it after changing the SVG:
+    /// `cargo test -p tdmsee-gui dmg_background -- --ignored`.
+    #[test]
+    #[ignore]
+    fn dmg_background() {
+        use resvg::{tiny_skia, usvg};
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/dmg");
+        let svg = std::fs::read(dir.join("background.svg")).unwrap();
+        let mut options = usvg::Options::default();
+        options.fontdb_mut().load_system_fonts();
+        let tree = usvg::Tree::from_data(&svg, &options).unwrap();
+        let size = tree.size().to_int_size();
+        for (scale, name) in [(1, "background.png"), (2, "background@2x.png")] {
+            let mut pixmap =
+                tiny_skia::Pixmap::new(size.width() * scale, size.height() * scale).unwrap();
+            let transform = tiny_skia::Transform::from_scale(scale as f32, scale as f32);
+            resvg::render(&tree, transform, &mut pixmap.as_mut());
+            pixmap.save_png(dir.join(name)).unwrap();
+        }
+    }
+}

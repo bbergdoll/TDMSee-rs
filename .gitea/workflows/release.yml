@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag such as v0.1.2 to build TDMSee for every platform and attach the
-# archives, the macOS app, and the Linux .deb and .rpm to a release here and on
+# archives, the macOS disk image, and the Linux .deb and .rpm to a release here and on
 # GitHub. The tag must be on main and match the version in Cargo.toml. GitHub's main
 # and the tag are pushed only once every platform has built ("Releases" in
 # docs/DEVELOPMENT.md).
@@ -9,7 +9,8 @@ name: Release
 # Needs the secret GH_RELEASE_TOKEN (a GitHub token that can write the repository's
 # contents) and the variable PRIVATE_HOSTS (names that must not reach GitHub).
 #
-# The macOS app is signed with a Developer ID certificate and notarized by Apple
+# The macOS app and its disk image are signed with a Developer ID certificate and
+# notarized by Apple
 # (see "Signing the macOS app" in docs/DEVELOPMENT.md), either:
 #   - with the certificate in the runner Mac's keychain and a notarytool profile
 #     saved there with `xcrun notarytool store-credentials tdmsee-notary`
@@ -90,6 +91,20 @@ jobs:
       - name: Install the Metal toolchain
         if: runner.os == 'macOS'
         run: scripts/ci/install-metal-toolchain.sh
+      # The disk image's window layout is written by dmgbuild (scripts/macos-dmg.sh).
+      # Checked before building, so a missing Python fails in seconds.
+      - name: Check Python for the disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          for p in python3 /opt/homebrew/bin/python3 /usr/local/bin/python3; do
+            if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+              "$p" --version
+              exit 0
+            fi
+          done
+          echo "::error::The macOS disk image needs Python 3.11 or newer on this runner. Install it with: brew install python"
+          exit 1
       - name: Install GPUI build dependencies
         if: runner.os == 'Linux'
         run: scripts/ci/install-linux-deps.sh
@@ -126,7 +141,8 @@ jobs:
           (cd crates/tdmsee-gui && cargo bundle --release --format deb --target ${{ matrix.target }})
           cp target/${{ matrix.target }}/release/bundle/deb/*.deb dist/
 
-      # macOS: TDMSee.app, signed and notarized when the secrets are set, and the CLI.
+      # macOS: a disk image with TDMSee.app, and the CLI, all signed and notarized when
+      # a certificate is found.
       - name: Bundle macOS app
         if: runner.os == 'macOS'
         shell: bash
@@ -207,13 +223,29 @@ jobs:
           suffix=""
           if [ "${{ steps.certificate.outputs.signed }}" != "true" ]; then suffix="-unsigned"; fi
           mkdir -p dist
-          ditto -c -k --keepParent "target/${{ matrix.target }}/release/bundle/osx/TDMSee.app" \
-            "dist/TDMSee-${GITHUB_REF_NAME}-macos-arm64${suffix}.zip"
+          # The app inside is already stapled, so it opens offline once copied out.
+          scripts/macos-dmg.sh "target/${{ matrix.target }}/release/bundle/osx/TDMSee.app" \
+            "dist/TDMSee-${GITHUB_REF_NAME}-macos-arm64${suffix}.dmg"
           # The command line tool, for those who want it on their PATH.
           name="tdmsee-${GITHUB_REF_NAME}-${{ matrix.target }}${suffix}"
           mkdir -p "dist/$name"
           cp target/${{ matrix.target }}/release/tdmsee README.md LICENSE "dist/$name/"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
+      # Signed and notarized too, so Gatekeeper accepts the image as well as the app.
+      - name: Sign and notarize the disk image
+        if: runner.os == 'macOS' && steps.certificate.outputs.signed == 'true'
+        shell: bash
+        env:
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+          PROFILE: ${{ vars.NOTARY_PROFILE || 'tdmsee-notary' }}
+        run: |
+          if [ -z "$NOTARY_APPLE_ID" ]; then
+            export NOTARY_PROFILE="$PROFILE"
+          fi
+          scripts/macos-sign.sh dist/TDMSee-"${GITHUB_REF_NAME}"-macos-arm64.dmg
       - name: Remove the signing keychain
         if: always() && runner.os == 'macOS' && steps.certificate.outputs.source == 'secrets'
         shell: bash
@@ -235,6 +267,7 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.dmg
             dist/*.rpm
             dist/*.deb
           if-no-files-found: error

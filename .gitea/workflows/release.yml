@@ -7,7 +7,8 @@ name: Release
 # docs/DEVELOPMENT.md).
 #
 # Needs the secret GH_RELEASE_TOKEN (a GitHub token that can write the repository's
-# contents) and the variable PRIVATE_HOSTS (names that must not reach GitHub).
+# contents) and the secret PRIVATE_HOSTS (names that must not reach GitHub; a
+# variable of that name is still read when the secret is not set).
 #
 # The macOS app is signed with a Developer ID certificate and notarized by Apple
 # (see "Signing the macOS app" in docs/DEVELOPMENT.md), either:
@@ -46,7 +47,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
-          PRIVATE_HOSTS: ${{ vars.PRIVATE_HOSTS }}
+          PRIVATE_HOSTS: ${{ secrets.PRIVATE_HOSTS || vars.PRIVATE_HOSTS }}
         run: scripts/ci/mirror-to-github.sh check
 
   build:
@@ -86,7 +87,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
+      # Releases build from scratch on purpose, with nothing kept from earlier runs,
+      # so this has no --persistent and there is no cache step.
+      - name: Keep this machine's paths out of the binaries
+        shell: bash
+        run: scripts/ci/strip-build-paths.sh flags
       - name: Install the Metal toolchain
         if: runner.os == 'macOS'
         run: scripts/ci/install-metal-toolchain.sh
@@ -95,6 +100,14 @@ jobs:
         run: scripts/ci/install-linux-deps.sh
       - name: Build
         run: cargo build --release --workspace --target ${{ matrix.target }}
+      - name: Check the binaries have no paths from this machine
+        shell: bash
+        run: |
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=.exe; fi
+          for exe in tdmsee tdmsee-gui; do
+            scripts/ci/strip-build-paths.sh check "target/${{ matrix.target }}/release/$exe$ext"
+          done
 
       # Linux: archive, .rpm and .deb.
       - name: Package (Linux)
@@ -264,7 +277,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
-          PRIVATE_HOSTS: ${{ vars.PRIVATE_HOSTS }}
+          PRIVATE_HOSTS: ${{ secrets.PRIVATE_HOSTS || vars.PRIVATE_HOSTS }}
         run: scripts/ci/mirror-to-github.sh push
       - name: Publish the release on GitHub
         env:

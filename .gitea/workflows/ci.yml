@@ -24,7 +24,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      # Keeps compiled dependencies on the runner between runs; see build.yml.
+      - name: Keep compiled dependencies between runs
+        shell: bash
+        run: scripts/ci/strip-build-paths.sh flags --persistent
       - name: Install GPUI build dependencies
         run: scripts/ci/install-linux-deps.sh
       - run: cargo fmt --all -- --check
@@ -57,7 +60,10 @@ jobs:
           if (-not $dir) { throw "Git Bash not found; install Git for Windows" }
           [IO.File]::AppendAllText($env:GITHUB_PATH, "$dir\bin`n")
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      # Keeps compiled dependencies on the runner between runs; see build.yml.
+      - name: Keep compiled dependencies between runs
+        shell: bash
+        run: scripts/ci/strip-build-paths.sh flags --persistent
       - name: Install the Metal toolchain
         if: runner.os == 'macOS'
         run: scripts/ci/install-metal-toolchain.sh

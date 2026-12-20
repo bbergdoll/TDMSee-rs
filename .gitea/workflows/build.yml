@@ -54,7 +54,12 @@ jobs:
           if (-not $dir) { throw "Git Bash not found; install Git for Windows" }
           [IO.File]::AppendAllText($env:GITHUB_PATH, "$dir\bin`n")
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      # Also keeps compiled dependencies on the runner between runs, so a run only
+      # rebuilds what changed. This replaces an uploaded cache: the runners are
+      # self-hosted and keep their disks.
+      - name: Keep this machine's paths out of the binaries
+        shell: bash
+        run: scripts/ci/strip-build-paths.sh flags --persistent
       - name: Install the Metal toolchain
         if: runner.os == 'macOS'
         run: scripts/ci/install-metal-toolchain.sh
@@ -62,6 +67,14 @@ jobs:
         if: runner.os == 'Linux'
         run: scripts/ci/install-linux-deps.sh desktop-file-utils
       - run: cargo build --release --locked --workspace
+      - name: Check the binaries have no paths from this machine
+        shell: bash
+        run: |
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=.exe; fi
+          for exe in tdmsee tdmsee-gui; do
+            scripts/ci/strip-build-paths.sh check "target/release/$exe$ext"
+          done
 
       - name: Package for Linux
         if: runner.os == 'Linux'

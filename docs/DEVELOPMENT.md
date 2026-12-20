@@ -152,12 +152,18 @@ in a GitHub release. It stops if:
   GitHub contributions into `main` here instead of merging them there;
 - a file, the tag, or a commit new to GitHub contains one of the `PRIVATE_HOSTS`.
 
+All the workflows build with `scripts/ci/strip-build-paths.sh`, which keeps the runner's
+folders and user name out of the binaries; Build and Release fail if any are left.
+CI and Build keep compiled dependencies on each runner between runs, in a build folder
+beside the runner's checkouts (`/Users/Shared/tdmsee-build` on macOS), which is emptied
+when Rust changes or it passes 20 GB. Releases always build from scratch.
+
 Set these up once in the Gitea repository (Settings › Actions):
 
 | Kind | Name | Value |
 |---|---|---|
 | Secret | `GH_RELEASE_TOKEN` | a fine-grained GitHub token for this repository only, with Contents (and Workflows, for pushes that change `.github/workflows`) read and write |
-| Variable | `PRIVATE_HOSTS` | names that must not reach GitHub, such as the Gitea server's host name and IP address, separated by spaces |
+| Secret | `PRIVATE_HOSTS` | names that must not reach GitHub, such as the Gitea server's host name and IP address, separated by spaces. A variable of the same name still works, but a secret keeps the names out of the run logs |
 
 The templates in `.gitea/default_merge_message` keep Gitea from adding links to its pull
 requests to merge commits.

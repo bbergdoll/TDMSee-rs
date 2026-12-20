@@ -3,10 +3,13 @@
 # staple the ticket, so it opens on other Macs without Gatekeeper warnings.
 #
 #     scripts/macos-sign.sh path/to/TDMSee.app [other binaries to sign...]
+#     scripts/macos-sign.sh path/to/TDMSee.dmg
 #
 # The extra binaries (the tdmsee CLI, say) are signed and notarized along with the
 # app. The app gets the notarization ticket stapled to it; bare binaries cannot
 # hold one, so Gatekeeper checks those with Apple online on first launch.
+# A disk image (see scripts/macos-dmg.sh) is signed, notarized and stapled on its
+# own; sign the app inside it first.
 #
 # Signing identity: MACOS_SIGNING_IDENTITY, e.g. "Developer ID Application: Jane
 # Doe (AB12CD34EF)". If unset, the first Developer ID Application identity in the
@@ -22,11 +25,15 @@
 
 set -euo pipefail
 
-if [[ $# -lt 1 || ! -d "$1" ]]; then
+app="${1:-}"
+dmg=false
+if [[ "$app" == *.dmg && -f "$app" && $# -eq 1 ]]; then
+    dmg=true
+elif [[ $# -lt 1 || ! -d "$app" ]]; then
     echo "usage: $0 path/to/TDMSee.app [other binaries...]" >&2
+    echo "       $0 path/to/TDMSee.dmg" >&2
     exit 2
 fi
-app="$1"
 shift
 extras=("$@")
 # ${extras[@]+...} keeps empty arrays working under set -u on macOS's bash 3.2.
@@ -49,15 +56,29 @@ sign() {
     codesign --verify --strict --verbose=2 "$1"
 }
 
+# What Gatekeeper will decide on another Mac.
+assess() {
+    if $dmg; then
+        spctl --assess --type open --context context:primary-signature --verbose=2 "$app"
+    else
+        spctl --assess --type execute --verbose=2 "$app"
+    fi
+}
+
 # codesign refuses bundles carrying Finder info or resource forks ("detritus not
 # allowed"). iCloud Drive adds these to apps built in a synced folder such as
 # ~/Documents, so strip all extended attributes first.
-xattr -cr "$app" ${extras[@]+"${extras[@]}"}
-
-for binary in ${extras[@]+"${extras[@]}"}; do
-    sign "$binary"
-done
-sign "$app"
+if $dmg; then
+    # The hardened runtime is for code; an image only needs a timestamped signature.
+    codesign --force --timestamp --sign "$identity" "$app"
+    codesign --verify --strict --verbose=2 "$app"
+else
+    xattr -cr "$app" ${extras[@]+"${extras[@]}"}
+    for binary in ${extras[@]+"${extras[@]}"}; do
+        sign "$binary"
+    done
+    sign "$app"
+fi
 
 if [[ "${SKIP_NOTARIZE:-}" == "1" ]]; then
     echo "Signed; skipping notarization (SKIP_NOTARIZE=1)."
@@ -74,18 +95,24 @@ else
     exit 1
 fi
 
-# notarytool takes a zip; submit the app and the extra binaries together.
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
-mkdir "$staging/payload"
-ditto "$app" "$staging/payload/$(basename "$app")"
-for binary in ${extras[@]+"${extras[@]}"}; do
-    cp "$binary" "$staging/payload/"
-done
-ditto -c -k --keepParent "$staging/payload" "$staging/notarize.zip"
+if $dmg; then
+    # A disk image is submitted as it is.
+    upload="$app"
+else
+    # notarytool takes a zip; submit the app and the extra binaries together.
+    upload="$staging/notarize.zip"
+    mkdir "$staging/payload"
+    ditto "$app" "$staging/payload/$(basename "$app")"
+    for binary in ${extras[@]+"${extras[@]}"}; do
+        cp "$binary" "$staging/payload/"
+    done
+    ditto -c -k --keepParent "$staging/payload" "$upload"
+fi
 
 echo "Submitting to Apple's notary service (this usually takes a few minutes)..."
-xcrun notarytool submit "$staging/notarize.zip" "${credentials[@]}" --wait \
+xcrun notarytool submit "$upload" "${credentials[@]}" --wait \
     --output-format json | tee "$staging/result.json"
 if ! grep -q '"status" *: *"Accepted"' "$staging/result.json"; then
     id=$(sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p' "$staging/result.json" | head -n 1)
@@ -98,6 +125,5 @@ fi
 
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
-# What Gatekeeper will decide on another Mac.
-spctl --assess --type execute --verbose=2 "$app"
+assess
 echo "Signed, notarized and stapled: $app"

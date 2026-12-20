@@ -4937,6 +4937,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "resvg",
  "serde",
  "serde_json",
  "tdmsee-core",

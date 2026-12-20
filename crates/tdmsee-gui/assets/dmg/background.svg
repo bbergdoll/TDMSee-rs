@@ -1,0 +1,52 @@
+<svg width="640" height="400" viewBox="0 0 640 400" xmlns="http://www.w3.org/2000/svg">
+<title>TDMSee disk image background</title>
+<!-- The window of the macOS disk image, in the app icon's colours. Finder puts
+     TDMSee.app at (160, 186) and the Applications shortcut at (480, 186), with
+     their labels below them in dark text, so each sits on a light card.
+     The PNGs beside it are rendered by the ignored test dmg_background in
+     crates/tdmsee-gui/src/icons.rs. -->
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+<stop offset="0" stop-color="#0E2233"/>
+<stop offset="1" stop-color="#07111C"/>
+</linearGradient>
+<radialGradient id="glow" cx="320" cy="186" r="260" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#1FD1E0" stop-opacity="0.16"/>
+<stop offset="1" stop-color="#1FD1E0" stop-opacity="0"/>
+</radialGradient>
+<pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+<path d="M32 0 H0 V32" fill="none" stroke="#5FE3F0" stroke-opacity="0.07" stroke-width="1"/>
+</pattern>
+<!-- In user space: a box-relative gradient on a flat line draws nothing. -->
+<linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="262" y1="0" x2="394" y2="0">
+<stop offset="0" stop-color="#22D3EE"/>
+<stop offset="1" stop-color="#4ADE80"/>
+</linearGradient>
+<linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#F4FBFD"/>
+<stop offset="1" stop-color="#DDEFF4"/>
+</linearGradient>
+<filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+<feGaussianBlur stdDeviation="4"/>
+</filter>
+</defs>
+<rect width="640" height="400" fill="url(#bg)"/>
+<rect width="640" height="400" fill="url(#grid)"/>
+<rect width="640" height="400" fill="url(#glow)"/>
+<!-- A faint trace along the bottom, like a channel in the graph view. -->
+<path d="M0 372 C60 352 100 392 160 372 S260 352 320 372 S420 392 480 372 S580 352 640 372" fill="none" stroke="#22D3EE" stroke-opacity="0.18" stroke-width="2"/>
+<!-- Light cards behind the two icons and their labels. -->
+<rect x="78" y="96" width="164" height="194" rx="26" fill="#22D3EE" fill-opacity="0.25" filter="url(#soft)"/>
+<rect x="398" y="96" width="164" height="194" rx="26" fill="#4ADE80" fill-opacity="0.22" filter="url(#soft)"/>
+<rect x="78" y="96" width="164" height="194" rx="26" fill="url(#card)"/>
+<rect x="398" y="96" width="164" height="194" rx="26" fill="url(#card)"/>
+<!-- The arrow from the app to Applications: a stepped trace, as in the icon. -->
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M262 196 H284 V172 H310 V200 H336 V180 H366" stroke="url(#wave)" stroke-width="12" stroke-opacity="0.35" filter="url(#soft)"/>
+<path d="M262 196 H284 V172 H310 V200 H336 V180 H366" stroke="url(#wave)" stroke-width="5"/>
+<path d="M366 166 L388 186 L366 206" stroke="#4ADE80" stroke-width="5"/>
+</g>
+<text x="320" y="62" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#E6F7FB" letter-spacing="0.5">TDMSee</text>
+<text x="320" y="328" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#D5EEF4">Drag TDMSee to Applications to install</text>
+<text x="320" y="350" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12.5" fill="#7FA9B8">Then open it from Applications or Launchpad</text>
+</svg>

@@ -22,7 +22,7 @@ Browse, plot and export your measurements without LabVIEW or DIAdem, on Windows,
 | System | File | To install |
 | --- | --- | --- |
 | **Windows** | `…-windows-msvc.zip` | Unzip it and run `tdmsee-gui.exe` |
-| **macOS** (Apple silicon) | `TDMSee-…-macos-arm64.zip` | Unzip it and move TDMSee to Applications |
+| **macOS** (Apple silicon) | `TDMSee-…-macos-arm64.dmg` | Open it and drag TDMSee to Applications |
 | **Debian, Ubuntu** | `.deb` | `sudo apt install ./tdmsee-gui_*.deb` |
 | **Fedora, RHEL, openSUSE** | `.rpm` | `sudo dnf install ./tdmsee-*.rpm` |
 | **Other Linux** | `…-linux-gnu.tar.gz` | Unpack it and run `tdmsee-gui` |

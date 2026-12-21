@@ -273,6 +273,27 @@ jobs:
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
           Copy-Item target/${{ matrix.target }}/release/tdmsee.exe, target/${{ matrix.target }}/release/tdmsee-gui.exe, README.md, LICENSE "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+      # For uploading to Partner Center by hand. It is unsigned, so nobody can install
+      # it: it stays on the workflow run, and `publish` leaves it out of the release.
+      - name: Package for the Microsoft Store
+        if: runner.os == 'Windows' && vars.MSIX_IDENTITY_NAME != ''
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          scripts/windows-msix.ps1 -BinDir target/${{ matrix.target }}/release `
+            -Output "store/TDMSee-$env:GITHUB_REF_NAME-x64.msix" `
+            -IdentityName $env:MSIX_IDENTITY_NAME -Publisher $env:MSIX_PUBLISHER `
+            -PublisherDisplayName $env:MSIX_PUBLISHER_DISPLAY_NAME
+      - uses: actions/upload-artifact@v3
+        if: runner.os == 'Windows' && vars.MSIX_IDENTITY_NAME != ''
+        with:
+          name: microsoft-store
+          path: store/*.msix
+          if-no-files-found: error
       # v3: later versions refuse to run on servers other than github.com.
       - uses: actions/upload-artifact@v3
         with:
@@ -305,7 +326,7 @@ jobs:
           RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
           scripts/ci/publish-release.py "${{ github.api_url }}" "${{ github.repository }}"
-          "$GITHUB_REF_NAME" release-files/*/*
+          "$GITHUB_REF_NAME" release-files/release-*/*
       - name: Push main and the tag to GitHub
         env:
           TAG: ${{ github.ref_name }}
@@ -317,4 +338,4 @@ jobs:
           RELEASE_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
         run: >-
           scripts/ci/publish-release.py https://api.github.com "$MIRROR_REPO"
-          "$GITHUB_REF_NAME" release-files/*/*
+          "$GITHUB_REF_NAME" release-files/release-*/*

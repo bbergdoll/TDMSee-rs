@@ -50,8 +50,9 @@ Browse, plot and export your measurements without LabVIEW or DIAdem, on Windows,
   as looking at sample 0, because only the part you're viewing is read.
 - **Spikes don't disappear.** The graph keeps each pixel's minimum and maximum when it
   thins out data, so a single-sample glitch stays visible at any zoom.
-- **It's yours.** No account, no license server and no telemetry. A pure-Rust TDMS
-  reader with a native, GPU-rendered interface built on [GPUI](https://www.gpui.rs).
+- **It's yours.** No account, no license server and no telemetry ([privacy policy](PRIVACY.md)).
+  A pure-Rust TDMS reader with a native, GPU-rendered interface built on
+  [GPUI](https://www.gpui.rs).
 
 ## Features
 

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Microsoft Store package. scripts/windows-msix.ps1 fills in the version and,
+     for Store builds, the identity from Partner Center. The identity below is for test
+     builds: its OID lets Windows 11 install the package without a signature. -->
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+    xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+    xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap uap3 uap5 desktop4 rescap">
+  <Identity
+      Name="TDMSee.Test"
+      Publisher="CN=TDMSee Test, OID.2.25.311729368913984317654407730594956997722=1"
+      Version="0.0.0.0"
+      ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>TDMSee</DisplayName>
+    <PublisherDisplayName>TDMSee test build</PublisherDisplayName>
+    <Description>Viewer for National Instruments TDMS files</Description>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.18362.0" MaxVersionTested="10.0.26100.0" />
+    <!-- The Visual C++ runtime, which Rust's MSVC builds link to. The Store installs it. -->
+    <PackageDependency
+        Name="Microsoft.VCLibs.140.00.UWPDesktop"
+        MinVersion="14.0.24217.0"
+        Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+  <Applications>
+    <Application
+        Id="TDMSee"
+        Executable="tdmsee-gui.exe"
+        EntryPoint="Windows.FullTrustApplication"
+        desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements
+          DisplayName="TDMSee"
+          Description="Viewer for National Instruments TDMS files"
+          Square150x150Logo="Assets\Square150x150Logo.png"
+          Square44x44Logo="Assets\Square44x44Logo.png"
+          BackgroundColor="transparent" />
+      <Extensions>
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <!-- The app takes the file as its first argument. -->
+          <uap3:FileTypeAssociation Name="tdms" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>TDMS measurement file</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.tdms</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+    <!-- The command line tool: `tdmsee` in a terminal, with no Start menu entry. -->
+    <Application
+        Id="TDMSeeCLI"
+        Executable="tdmsee.exe"
+        EntryPoint="Windows.FullTrustApplication"
+        desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements
+          DisplayName="TDMSee command line"
+          Description="Command line tool for National Instruments TDMS files"
+          Square150x150Logo="Assets\Square150x150Logo.png"
+          Square44x44Logo="Assets\Square44x44Logo.png"
+          BackgroundColor="transparent"
+          AppListEntry="none" />
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="tdmsee.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

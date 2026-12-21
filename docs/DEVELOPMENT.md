@@ -10,7 +10,8 @@ command line tool.
 - [Project layout](#project-layout)
 - [Building](#building): [Linux packages](#linux-packages),
   [development builds](#development-builds), [CI runners](#ci-runners),
-  [releases](#releases), [signing the macOS app](#signing-the-macos-app)
+  [releases](#releases), [signing the macOS app](#signing-the-macos-app),
+  [Microsoft Store](#microsoft-store)
 - [The TDMS reader](#the-tdms-reader)
 - [Testing](#testing)
 - [Changes from the Swift app](#changes-from-the-swift-app)
@@ -25,8 +26,8 @@ command line tool.
 | `testdata/` | Sample files used by the tests |
 | `scripts/make_test_tdms.py` | Regenerates `testdata/TDMSee Test Coverage.tdms` |
 | `scripts/make_sample_tdms.py` | Regenerates `testdata/Sample TDMS File.tdms` (made-up data) |
-| `packaging/` | Linux desktop entry and `.tdms` MIME type |
-| `scripts/` | Test data, macOS icon and signing, and CI scripts |
+| `packaging/` | Linux desktop entry and `.tdms` MIME type, and the Microsoft Store package's manifest and icons |
+| `scripts/` | Test data, macOS icon and signing, Microsoft Store packaging, and CI scripts |
 
 ## Building
 
@@ -63,7 +64,8 @@ Rust. The app needs a little more, depending on the platform:
   ```
 - **Windows**: the MSVC toolchain (Visual Studio Build Tools with "Desktop development
   with C++"). `build.rs` embeds `assets/windows/tdmsee.ico` in the app. That file is made
-  from `assets/icons/icon_512@2x.png`, so regenerate it when the artwork changes.
+  from `assets/icons/icon_512@2x.png`, so regenerate it when the artwork changes. Run
+  `scripts/windows-icons.sh` (on macOS) then too, for the Microsoft Store icons.
 - **Linux**: a Vulkan driver at runtime, and these development packages to build
   (Debian/Ubuntu names):
 
@@ -103,7 +105,8 @@ Rust. The app needs a little more, depending on the platform:
 
 Every push to `main` (and every pull request) runs `.gitea/workflows/build.yml`, which
 builds Windows, Linux and macOS (Apple silicon) and keeps the results as artifacts on the
-workflow run (Actions → Build → the run → Artifacts): the Windows `.exe` files, a Linux
+workflow run (Actions → Build → the run → Artifacts): the Windows `.exe` files and a
+test [Microsoft Store package](#microsoft-store), a Linux
 tarball with both binaries, the menu entry and icon, and the macOS app (zipped) and CLI.
 These builds are unsigned.
 
@@ -120,7 +123,8 @@ Node.js (24 or later, which runs the actions) and:
   `sudo` for the runner's user until they are all present. The Linux
   release binaries need a glibc at least as new as the runner's, so an older distribution
   makes them run on more systems.
-- **Windows**: the Visual Studio C++ build tools and Git for Windows (its `bash` runs
+- **Windows**: the Visual Studio C++ build tools with a Windows SDK (for `makeappx.exe`
+  and `makepri.exe`), and Git for Windows (its `bash` runs
   some steps; the workflows put it ahead of the WSL `bash` on `PATH`).
 - **macOS**: full Xcode (not just the command line tools), as GPUI compiles Metal
   shaders: install Xcode, then run `sudo xcode-select -s /Applications/Xcode.app`.
@@ -230,6 +234,52 @@ The disk image opens to a window with the app, an arrow and a shortcut to
 Applications. Its background is `crates/tdmsee-gui/assets/dmg/background.svg`; after
 changing it, render the PNGs beside it with
 `cargo test -p tdmsee-gui dmg_background -- --ignored`.
+
+### Microsoft Store
+
+`scripts/windows-msix.ps1` packages the app and the `tdmsee` command as an MSIX, using the
+manifest and icons in `packaging/windows`. It needs the Windows SDK. The package registers
+TDMSee for `.tdms` files, and the Store signs it, so no certificate is needed.
+
+To try it, build a test package on Windows:
+
+```powershell
+cargo build --release --workspace
+scripts/windows-msix.ps1 -BinDir target/release -Output dist/TDMSee-test.msix
+```
+
+or download `TDMSee-test.msix` from a Build run. Windows 11 can install it unsigned, from
+PowerShell run as administrator:
+
+```powershell
+Add-AppxPackage -Path dist/TDMSee-test.msix -AllowUnsigned
+```
+
+If Windows says the framework `Microsoft.VCLibs.140.00.UWPDesktop` is missing, install it
+from the Visual Studio SDK folder first (`Microsoft SDKs\Windows Kits\10\ExtensionSDKs`).
+The Store installs it by itself. Before submitting, open a `.tdms` file by double-clicking
+it, run `tdmsee info` in a new terminal, check that settings survive a restart, uninstall,
+and run the Windows App Certification Kit on the package.
+
+To make the package for the Store, reserve the app name in Partner Center, then copy these
+from its Product identity page to repository variables (Settings › Actions › Variables):
+
+| Variable | Partner Center value |
+|---|---|
+| `MSIX_IDENTITY_NAME` | Package/Identity/Name |
+| `MSIX_PUBLISHER` | Package/Identity/Publisher (starts with `CN=`) |
+| `MSIX_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
+
+Each release then keeps the package as the `microsoft-store` artifact of its workflow run,
+to upload to Partner Center by hand. It is not attached to the public release, because an
+unsigned package can't be installed. Without the variables this step is skipped.
+
+The submission also asks for:
+
+- **Privacy policy URL**: <https://github.com/bbergdoll/TDMSee-rs/blob/main/PRIVACY.md>.
+  Keep `PRIVACY.md` true when the app starts to store or send something new.
+- **Why it needs `runFullTrust`**: TDMSee is a desktop (Win32) app that opens and exports
+  files the user chooses.
 
 ## The TDMS reader
 

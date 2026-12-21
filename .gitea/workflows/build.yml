@@ -31,6 +31,7 @@ jobs:
             path: |
               target/release/tdmsee.exe
               target/release/tdmsee-gui.exe
+              target/release/TDMSee-test.msix
           - runner: [self-hosted, Linux, X64]
             artifact: tdmsee-linux-x64
             # Tarball with both binaries, the menu entry, MIME type and icon.
@@ -75,6 +76,12 @@ jobs:
           for exe in tdmsee tdmsee-gui; do
             scripts/ci/strip-build-paths.sh check "target/release/$exe$ext"
           done
+
+      # A test package, to find packaging problems before a release.
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+        run: scripts/windows-msix.ps1 -BinDir target/release -Output target/release/TDMSee-test.msix
 
       - name: Package for Linux
         if: runner.os == 'Linux'

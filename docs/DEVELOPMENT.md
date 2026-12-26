@@ -353,6 +353,8 @@ The Rust version keeps the Swift app's features and behaviour, with these differ
   multi-buffer DAQmx data is laid out buffer by buffer.
 - The graph decimates by keeping each pixel column's minimum and maximum instead of
   every n-th point, so narrow spikes stay visible at any zoom.
+- The graph places each channel by its `wf_start_time` and `wf_start_offset` instead of
+  starting them all at zero.
 - The table shows timestamps as formatted text, as the Swift README described.
 - Timestamps can be shown in local time. The reader keeps them as `Timestamp` values and
   they are formatted when displayed, so changing the zone reads nothing again.

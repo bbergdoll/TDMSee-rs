@@ -10,4 +10,5 @@ repository.workspace = true
 name = "tdms"
 
 [dependencies]
+jiff.workspace = true
 memmap2.workspace = true

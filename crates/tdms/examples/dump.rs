@@ -49,9 +49,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for channel in file.channels() {
         let window = reader.read_channel(channel.id, 0, channel.data_count, &mut |_| {})?;
         let values: Vec<String> = window.values.iter().map(|v| json_number(*v)).collect();
-        let strings = window.strings.as_ref().map(|s| {
-            s.iter()
-                .map(|t| json_string(t))
+        let has_text = window.strings.is_some() || window.timestamps.is_some();
+        let strings = has_text.then(|| {
+            (0..window.len())
+                .filter_map(|i| window.text(i, tdms::TimeZone::Utc))
+                .map(|t| json_string(&t))
                 .collect::<Vec<_>>()
                 .join(",")
         });

@@ -107,3 +107,31 @@ fn invalid_file_reports_recovery_suggestion() {
     assert!(err.contains("Invalid TDMS file format."));
     assert!(err.contains("Make sure the selected file has a .tdms extension"));
 }
+
+#[test]
+fn local_time_uses_the_system_zone() {
+    let run = |args: &[&str]| {
+        let out = Command::cargo_bin("tdmsee")
+            .unwrap()
+            .env("TZ", "America/New_York")
+            .args(args)
+            .arg(coverage())
+            .args(["Event Time", "-p", "1"])
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert_eq!(
+        run(&["read"]),
+        "Index\tEvent Time\n0\t2026-09-22 14:30:00.000\n"
+    );
+    assert_eq!(
+        run(&["read", "--local-time"]),
+        "Index\tEvent Time\n0\t2026-09-22 10:30:00.000-04:00\n"
+    );
+    assert_eq!(
+        run(&["--local-time", "export", "-o", "-"]),
+        "Index,Event Time\n0,2026-09-22 10:30:00.000-04:00\n"
+    );
+}

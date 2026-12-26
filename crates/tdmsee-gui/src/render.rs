@@ -5,6 +5,7 @@ use gpui::{
     Render, Window,
 };
 use tdms::format::byte_count;
+use tdms::TimeZone;
 
 use crate::app::*;
 use crate::icons::{icon, Icon};
@@ -98,6 +99,14 @@ impl Render for AppView {
             .on_action(
                 cx.listener(|this, _: &ZoomModeXAndY, _, cx| {
                     this.set_zoom_mode(ZoomMode::XAndY, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &TimeZoneUtc, _, cx| this.set_time_zone(TimeZone::Utc, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &TimeZoneLocal, _, cx| {
+                    this.set_time_zone(TimeZone::Local, cx)
                 }),
             )
             .on_action(cx.listener(|this, _: &AddTab, _, cx| {
@@ -199,6 +208,20 @@ impl AppView {
             .child(div().flex_1())
             .when(has_file, |el| {
                 el.child(
+                    button("time-zone", theme)
+                        .child(self.settings.time_zone.label())
+                        .child(icon(Icon::ChevronDown, theme.muted, 10.))
+                        .tooltip(|_, cx| {
+                            cx.new(|_| {
+                                crate::ui_tooltip::Tooltip("Time zone for timestamps".into())
+                            })
+                            .into()
+                        })
+                        .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
+                            this.toggle_popup(Popup::TimeZone, event.position(), cx)
+                        })),
+                )
+                .child(
                     segmented(theme)
                         .child(
                             segment("table", view_mode == ViewMode::Table, theme)
@@ -259,15 +282,18 @@ impl AppView {
                             .truncate()
                             .child(file.display_name.clone()),
                     )
-                    .child(label(
-                        format!(
-                            "{} • {} groups • {} channels",
-                            byte_count(file.size_bytes),
-                            file.groups.len(),
-                            file.channel_count()
-                        ),
-                        theme.muted,
-                    )),
+                    .child(
+                        label(
+                            format!(
+                                "{} • {} groups • {} channels",
+                                byte_count(file.size_bytes),
+                                file.groups.len(),
+                                file.channel_count()
+                            ),
+                            theme.muted,
+                        )
+                        .truncate(),
+                    ),
             );
         }
         if loading.indicator || (self.file().is_none() && loading.active) {
@@ -376,6 +402,19 @@ impl AppView {
                             theme,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| this.set_zoom_mode(mode, cx))),
+                    );
+                }
+            }
+            Popup::TimeZone => {
+                for zone in TimeZone::ALL {
+                    panel = panel.child(
+                        menu_item(
+                            zone.label(),
+                            zone.label(),
+                            self.settings.time_zone == zone,
+                            theme,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_time_zone(zone, cx))),
                     );
                 }
             }

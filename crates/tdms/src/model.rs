@@ -1,8 +1,9 @@
 //! App-level description of an open file: what the sidebar, inspector and CLI show.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 
-use crate::timestamp::Timestamp;
+use crate::timestamp::{TimeZone, Timestamp};
 use crate::types::{DataType, Properties, PropertyValue};
 
 /// Stable channel identifier: its position in the file's index. Identifiers survive
@@ -12,7 +13,20 @@ pub type ChannelId = usize;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Property {
     pub name: String,
+    /// The value as text; timestamps are in UTC.
     pub value: String,
+    /// The time itself, when the property is a timestamp.
+    pub timestamp: Option<Timestamp>,
+}
+
+impl Property {
+    /// The value as text, with a timestamp shown in `zone`.
+    pub fn text(&self, zone: TimeZone) -> Cow<'_, str> {
+        match self.timestamp {
+            Some(t) => Cow::Owned(t.format_in(zone)),
+            None => Cow::Borrowed(&self.value),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -98,14 +112,15 @@ impl ChannelModel {
 }
 
 /// A window of channel values. Numeric data lives in `values`; string channels also
-/// carry the text in `strings` (with `values` zero), and timestamp channels carry
-/// formatted text alongside Unix seconds.
+/// carry the text in `strings` (with `values` zero), and timestamp channels carry the
+/// exact times in `timestamps` alongside Unix seconds.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChannelWindow {
     pub channel: ChannelId,
     pub start: usize,
     pub values: Vec<f64>,
     pub strings: Option<Vec<String>>,
+    pub timestamps: Option<Vec<Timestamp>>,
     /// Seconds from the start of the channel, when a sample rate is known.
     pub times: Option<Vec<f64>>,
 }
@@ -119,6 +134,16 @@ impl ChannelWindow {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// The text of a value in a string or timestamp channel, with timestamps shown in
+    /// `zone`. `None` for numbers.
+    pub fn text(&self, index: usize, zone: TimeZone) -> Option<Cow<'_, str>> {
+        if let Some(times) = &self.timestamps {
+            return times.get(index).map(|t| Cow::Owned(t.format_in(zone)));
+        }
+        let text = self.strings.as_ref()?.get(index)?;
+        Some(Cow::Borrowed(text))
     }
 }
 
@@ -156,6 +181,10 @@ pub(crate) fn map_properties(properties: &Properties) -> Vec<Property> {
         .map(|(name, value)| Property {
             name: name.to_owned(),
             value: value.to_string(),
+            timestamp: match value {
+                PropertyValue::Timestamp(t) => Some(*t),
+                _ => None,
+            },
         })
         .collect();
     out.sort_by_cached_key(|p| p.name.to_lowercase());

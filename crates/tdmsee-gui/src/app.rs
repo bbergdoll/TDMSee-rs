@@ -14,7 +14,7 @@ use gpui::{
     actions, App, AppContext, Context, Entity, FocusHandle, Focusable, Menu, MenuItem,
     PathPromptOptions, Pixels, Point, Subscription, Task, UniformListScrollHandle, Window,
 };
-use tdms::{ChannelId, ChannelModel, FileModel, TdmsReader, BACKGROUND_SLICE};
+use tdms::{ChannelId, ChannelModel, FileModel, TdmsReader, TimeZone, BACKGROUND_SLICE};
 
 use crate::chart::{self, ChartState, Series};
 use crate::settings::{ChartStyle, ChartTool, Settings, ZoomDirection, ZoomMode};
@@ -50,6 +50,8 @@ actions!(
         ZoomModeXAndY,
         ZoomTool,
         PanTool,
+        TimeZoneUtc,
+        TimeZoneLocal,
         ClearRecent,
         AddTab,
         About,
@@ -100,6 +102,7 @@ pub enum Popup {
     SizePresets,
     ChartStyle,
     ZoomMode,
+    TimeZone,
     Recent,
     TabMenu(u64),
 }
@@ -706,6 +709,13 @@ impl AppView {
         cx.notify();
     }
 
+    pub fn set_time_zone(&mut self, zone: TimeZone, cx: &mut Context<Self>) {
+        self.settings.time_zone = zone;
+        self.settings.save();
+        self.popup = None;
+        cx.notify();
+    }
+
     pub fn toggle_cursor(&mut self, cx: &mut Context<Self>) {
         self.settings.cursor_enabled = !self.settings.cursor_enabled;
         if !self.settings.cursor_enabled {
@@ -727,7 +737,8 @@ impl AppView {
     pub fn export_csv(&mut self, cx: &mut Context<Self>) {
         let Some(file) = &self.state.file else { return };
         let channels: Vec<&ChannelModel> = self.state.selected_channels();
-        let text = tdms::csv::export(&channels, &self.state.channel_data) + "\n";
+        let text =
+            tdms::csv::export(&channels, &self.state.channel_data, self.settings.time_zone) + "\n";
         let directory = file
             .path
             .parent()
@@ -873,6 +884,14 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
                     ],
                 }),
                 MenuItem::separator(),
+                MenuItem::submenu(Menu {
+                    name: "Time Zone".into(),
+                    disabled: false,
+                    items: vec![
+                        MenuItem::action(TimeZone::Utc.label(), TimeZoneUtc),
+                        MenuItem::action(TimeZone::Local.label(), TimeZoneLocal),
+                    ],
+                }),
                 MenuItem::action("Show/Hide Inspector", ToggleInspector),
             ],
         },

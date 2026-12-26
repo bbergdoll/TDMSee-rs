@@ -178,7 +178,13 @@ properties is applied to raw DAQmx data. Other channels show the values as store
 <details>
 <summary><b>What time zone are timestamps in?</b></summary>
 
-UTC, shown as `yyyy-MM-dd HH:mm:ss.SSS`.
+UTC by default, shown as `yyyy-MM-dd HH:mm:ss.SSS`. To see them in your computer's time
+zone, choose **Local Time** from the time zone menu in the toolbar. Local times end in
+their UTC offset, such as `-05:00`. The choice also applies to CSV export, and `tdmsee`
+does the same with `--local-time`.
+
+TDMS files store times in UTC and don't record the time zone they were made in, so
+TDMSee can't show that one.
 
 </details>
 

@@ -11,6 +11,7 @@ use crate::index::{FileIndex, IndexBuilder, Run, SegmentRecord, Slot};
 use crate::model::{
     self, ChannelId, ChannelModel, ChannelWindow, FileModel, GroupModel, PALETTE_SIZE,
 };
+use crate::timestamp::Timestamp;
 use crate::types::{extended_to_f64, DataType};
 
 /// How much of the file to index before showing anything: the object list plus a
@@ -205,9 +206,16 @@ impl TdmsReader {
             return Ok(window);
         }
 
-        let wants_text = matches!(ch.data_type, Some(DataType::String | DataType::Timestamp));
+        let capacity_for = |data_type| {
+            if ch.data_type == Some(data_type) {
+                available
+            } else {
+                0
+            }
+        };
         let mut values = Vec::with_capacity(available);
-        let mut strings = Vec::with_capacity(if wants_text { available } else { 0 });
+        let mut strings = Vec::with_capacity(capacity_for(DataType::String));
+        let mut timestamps = Vec::with_capacity(capacity_for(DataType::Timestamp));
         let scale = daqmx_scale(&ch.properties);
         gather_window(
             index,
@@ -218,12 +226,14 @@ impl TdmsReader {
             scale,
             &mut values,
             &mut strings,
+            &mut timestamps,
             progress,
         );
 
         window.times = sample_times(model::sample_rate(&ch.properties), start, values.len());
         window.values = values;
         window.strings = (!strings.is_empty()).then_some(strings);
+        window.timestamps = (!timestamps.is_empty()).then_some(timestamps);
         progress(1.0);
         Ok(window)
     }
@@ -259,6 +269,7 @@ fn gather_window(
     scale: Option<(f64, f64)>,
     values: &mut Vec<f64>,
     strings: &mut Vec<String>,
+    timestamps: &mut Vec<Timestamp>,
     progress: &mut dyn FnMut(f64),
 ) {
     let end = start + count;
@@ -312,6 +323,7 @@ fn gather_window(
                         run.values_per_chunk,
                         values,
                         strings,
+                        timestamps,
                     );
                     if slot.is_daqmx {
                         if let Some((slope, intercept)) = scale {
@@ -362,6 +374,7 @@ fn gather(
     values_per_chunk: usize,
     values: &mut Vec<f64>,
     strings: &mut Vec<String>,
+    timestamps: &mut Vec<Timestamp>,
 ) {
     let count = high - low;
     if slot.data_type == DataType::String {
@@ -421,12 +434,12 @@ fn gather(
             for i in 0..count {
                 let (a, b) = (load::<8>(data, at(i)), load::<8>(data, at(i) + 8));
                 let ts = if big {
-                    crate::Timestamp::new(i64::from_be_bytes(a), u64::from_be_bytes(b))
+                    Timestamp::new(i64::from_be_bytes(a), u64::from_be_bytes(b))
                 } else {
-                    crate::Timestamp::new(i64::from_le_bytes(b), u64::from_le_bytes(a))
+                    Timestamp::new(i64::from_le_bytes(b), u64::from_le_bytes(a))
                 };
                 values.push(ts.unix_seconds());
-                strings.push(ts.format());
+                timestamps.push(ts);
             }
         }
         // Complex values plot by their real part.

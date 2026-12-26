@@ -1,5 +1,26 @@
 use std::fmt;
 
+/// The time zone timestamps are shown in. TDMS stores them in UTC and has no field for
+/// the zone they were recorded in, so these are the only two a file can offer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TimeZone {
+    #[default]
+    Utc,
+    /// This computer's time zone.
+    Local,
+}
+
+impl TimeZone {
+    pub const ALL: [TimeZone; 2] = [Self::Utc, Self::Local];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Utc => "UTC",
+            Self::Local => "Local Time",
+        }
+    }
+}
+
 /// Seconds between the TDMS epoch (1904-01-01 UTC) and the Unix epoch.
 pub const EPOCH_OFFSET: i64 = 2_082_844_800;
 
@@ -29,7 +50,41 @@ impl Timestamp {
         seconds as f64 + fraction as f64 * 2f64.powi(-64)
     }
 
-    /// `yyyy-MM-dd HH:mm:ss.SSS` in UTC, as shown in the table and CSV export.
+    /// The text shown in the table and CSV export: [`format`](Self::format) for UTC,
+    /// and the same with the UTC offset appended for local time.
+    pub fn format_in(&self, zone: TimeZone) -> String {
+        match zone {
+            TimeZone::Utc => self.format(),
+            TimeZone::Local => self.format_with_offset(&jiff::tz::TimeZone::system()),
+        }
+    }
+
+    /// `yyyy-MM-dd HH:mm:ss.SSS±HH:MM`. The offset keeps times apart in the hour that
+    /// repeats when daylight saving time ends.
+    fn format_with_offset(&self, zone: &jiff::tz::TimeZone) -> String {
+        // Dates jiff cannot represent (after the year 9999) stay in UTC.
+        let offset = jiff::Timestamp::from_second(self.seconds.saturating_sub(EPOCH_OFFSET))
+            .map_or(0, |t| zone.to_offset(t).seconds());
+        let text = Self::new(
+            self.seconds.saturating_add(i64::from(offset)),
+            self.fraction,
+        )
+        .format();
+        if text.is_empty() {
+            return text;
+        }
+        let sign = if offset < 0 { '-' } else { '+' };
+        let size = offset.unsigned_abs();
+        let (hours, minutes, seconds) = (size / 3600, size % 3600 / 60, size % 60);
+        if seconds == 0 {
+            format!("{text}{sign}{hours:02}:{minutes:02}")
+        } else {
+            // Local mean time, before zones were standardised.
+            format!("{text}{sign}{hours:02}:{minutes:02}:{seconds:02}")
+        }
+    }
+
+    /// `yyyy-MM-dd HH:mm:ss.SSS` in UTC.
     pub fn format(&self) -> String {
         let total = self.unix_seconds();
         if !total.is_finite() || total.abs() >= 1e15 {
@@ -93,5 +148,31 @@ mod tests {
         let half = Timestamp::new(3_872_932_201, 1 << 63);
         assert_eq!(half.seconds_since(&later), 0.5);
         assert_eq!(later.seconds_since(&half), -0.5);
+    }
+
+    #[test]
+    fn formats_with_the_offset_in_force_at_that_time() {
+        let zone = jiff::tz::TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
+        let at = |unix: i64| Timestamp::new(unix + EPOCH_OFFSET, 1 << 63).format_with_offset(&zone);
+        assert_eq!(at(1_790_087_400), "2026-09-22 10:30:00.500-04:00");
+        // The hour that repeats when daylight saving time ends.
+        assert_eq!(at(1_793_511_000), "2026-11-01 01:30:00.500-04:00");
+        assert_eq!(at(1_793_514_600), "2026-11-01 01:30:00.500-05:00");
+
+        let india = jiff::tz::TimeZone::fixed(jiff::tz::Offset::from_seconds(19_800).unwrap());
+        assert_eq!(
+            Timestamp::new(0, 0).format_with_offset(&india),
+            "1904-01-01 05:30:00.000+05:30"
+        );
+    }
+
+    #[test]
+    fn out_of_range_times_do_not_panic() {
+        for seconds in [i64::MIN, i64::MAX] {
+            assert_eq!(Timestamp::new(seconds, 0).format_in(TimeZone::Local), "");
+        }
+        // Past the year 9999.
+        let far = Timestamp::new(400_000_000_000, 0);
+        assert_eq!(far.format_in(TimeZone::Local), far.format() + "+00:00");
     }
 }

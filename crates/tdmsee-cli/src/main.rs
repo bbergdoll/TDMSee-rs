@@ -14,7 +14,7 @@ use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 use tdms::format::{byte_count, fixed, grouped};
-use tdms::{ChannelModel, ChannelWindow, FileModel, Statistics, TdmsReader};
+use tdms::{ChannelModel, ChannelWindow, FileModel, Statistics, TdmsReader, TimeZone};
 
 #[derive(Parser)]
 #[command(
@@ -23,6 +23,9 @@ use tdms::{ChannelModel, ChannelWindow, FileModel, Statistics, TdmsReader};
     about = "Inspect and export National Instruments TDMS files"
 )]
 struct Cli {
+    /// Show timestamps in this computer's time zone, with the UTC offset, instead of UTC.
+    #[arg(long, global = true)]
+    local_time: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -138,14 +141,19 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> Result<()> {
+    let zone = if cli.local_time {
+        TimeZone::Local
+    } else {
+        TimeZone::Utc
+    };
     match cli.command {
         Command::Info { file, json, quick } => {
             let reader = open(&file, !quick)?;
             let model = reader.file_model();
             if json {
-                print_json(&file_json(&model, &reader))
+                print_json(&file_json(&model, &reader, zone))
             } else {
-                print_info(&model, &reader)
+                print_info(&model, &reader, zone)
             }
         }
         Command::Channels {
@@ -166,7 +174,7 @@ fn run(cli: Cli) -> Result<()> {
                             .channels
                             .iter()
                             .filter(|c| tdms::filter::matches(&pattern, &c.name))
-                            .map(channel_json)
+                            .map(|c| channel_json(c, zone))
                             .collect();
                         json!({ "name": g.name, "channels": channels })
                     })
@@ -187,20 +195,20 @@ fn run(cli: Cli) -> Result<()> {
                 let out: Vec<Value> = channels
                     .iter()
                     .map(|c| {
-                        let mut v = channel_json(c);
+                        let mut v = channel_json(c, zone);
                         v["statistics"] = stats_json(windows.get(&c.id), c);
                         v
                     })
                     .collect();
                 print_json(&json!(out))
             } else {
-                print_metadata(&channels, &windows)
+                print_metadata(&channels, &windows, zone)
             }
         }
         Command::Read { selection, window } => {
             let (mut reader, channels) = select(&selection)?;
             let windows = read_windows(&mut reader, &channels, window)?;
-            print_table(&channels, &windows, window_start(window))
+            print_table(&channels, &windows, window_start(window), zone)
         }
         Command::Stats {
             selection,
@@ -233,7 +241,7 @@ fn run(cli: Cli) -> Result<()> {
             let (mut reader, channels) = select(&selection)?;
             let windows = read_windows(&mut reader, &channels, window)?;
             let refs: Vec<&ChannelModel> = channels.iter().collect();
-            let mut text = tdms::csv::export(&refs, &windows);
+            let mut text = tdms::csv::export(&refs, &windows, zone);
             text.push('\n');
             if output == Path::new("-") {
                 io::stdout().write_all(text.as_bytes())?;
@@ -374,7 +382,7 @@ fn statistics(window: Option<&ChannelWindow>, channel: &ChannelModel) -> Option<
 
 // MARK: text output
 
-fn print_info(model: &FileModel, reader: &TdmsReader) -> Result<()> {
+fn print_info(model: &FileModel, reader: &TdmsReader, zone: TimeZone) -> Result<()> {
     let mut out = io::stdout().lock();
     writeln!(out, "{}", model.display_name)?;
     writeln!(
@@ -392,11 +400,11 @@ fn print_info(model: &FileModel, reader: &TdmsReader) -> Result<()> {
     }
     if !model.properties.is_empty() {
         writeln!(out, "\nFile Properties")?;
-        print_properties(&mut out, &model.properties, "  ")?;
+        print_properties(&mut out, &model.properties, "  ", zone)?;
     }
     for group in &model.groups {
         writeln!(out, "\n{} ({} channels)", group.name, group.channels.len())?;
-        print_properties(&mut out, &group.properties, "  ")?;
+        print_properties(&mut out, &group.properties, "  ", zone)?;
     }
     Ok(())
 }
@@ -405,6 +413,7 @@ fn print_properties(
     out: &mut impl Write,
     properties: &[tdms::Property],
     indent: &str,
+    zone: TimeZone,
 ) -> Result<()> {
     let width = properties
         .iter()
@@ -412,7 +421,7 @@ fn print_properties(
         .max()
         .unwrap_or(0);
     for p in properties {
-        let value = p.value.replace('\n', " ");
+        let value = p.text(zone).replace('\n', " ");
         writeln!(out, "{indent}{:<width$}  {value}", p.name)?;
     }
     Ok(())
@@ -458,6 +467,7 @@ fn print_channels(model: &FileModel, pattern: &str) -> Result<()> {
 fn print_metadata(
     channels: &[ChannelModel],
     windows: &HashMap<usize, ChannelWindow>,
+    zone: TimeZone,
 ) -> Result<()> {
     let mut out = io::stdout().lock();
     for (i, c) in channels.iter().enumerate() {
@@ -473,6 +483,7 @@ fn print_metadata(
             rows.push(tdms::Property {
                 name: name.into(),
                 value,
+                timestamp: None,
             })
         };
         if let Some(unit) = &c.unit {
@@ -496,10 +507,10 @@ fn print_metadata(
             row("Mean", fixed(s.mean, 4));
             row("Std Dev", fixed(s.std_dev, 4));
         }
-        print_properties(&mut out, &rows, "  ")?;
+        print_properties(&mut out, &rows, "  ", zone)?;
         if !c.properties.is_empty() {
             writeln!(out, "  Properties")?;
-            print_properties(&mut out, &c.properties, "    ")?;
+            print_properties(&mut out, &c.properties, "    ", zone)?;
         }
     }
     Ok(())
@@ -509,6 +520,7 @@ fn print_table(
     channels: &[ChannelModel],
     windows: &HashMap<usize, ChannelWindow>,
     start: usize,
+    zone: TimeZone,
 ) -> Result<()> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     let row_count = windows.values().map(ChannelWindow::len).max().unwrap_or(0);
@@ -524,8 +536,8 @@ fn print_table(
             let w = windows.get(&c.id);
             // Text where the channel has it (strings, formatted timestamps), else %.6f.
             let text = match w {
-                Some(w) => match w.strings.as_ref().and_then(|s| s.get(i)) {
-                    Some(text) => text.clone(),
+                Some(w) => match w.text(i, zone) {
+                    Some(text) => text.into_owned(),
                     None => w.values.get(i).map(|v| fixed(*v, 6)).unwrap_or_default(),
                 },
                 None => String::new(),
@@ -611,31 +623,31 @@ fn print_json(value: &Value) -> Result<()> {
     Ok(())
 }
 
-fn properties_json(properties: &[tdms::Property]) -> Value {
+fn properties_json(properties: &[tdms::Property], zone: TimeZone) -> Value {
     Value::Object(
         properties
             .iter()
-            .map(|p| (p.name.clone(), Value::String(p.value.clone())))
+            .map(|p| (p.name.clone(), Value::String(p.text(zone).into_owned())))
             .collect(),
     )
 }
 
-fn file_json(model: &FileModel, reader: &TdmsReader) -> Value {
+fn file_json(model: &FileModel, reader: &TdmsReader, zone: TimeZone) -> Value {
     json!({
         "name": model.display_name,
         "path": model.path,
         "size_bytes": model.size_bytes,
         "fully_indexed": reader.is_complete(),
-        "properties": properties_json(&model.properties),
+        "properties": properties_json(&model.properties, zone),
         "groups": model.groups.iter().map(|g| json!({
             "name": g.name,
-            "properties": properties_json(&g.properties),
-            "channels": g.channels.iter().map(channel_json).collect::<Vec<_>>(),
+            "properties": properties_json(&g.properties, zone),
+            "channels": g.channels.iter().map(|c| channel_json(c, zone)).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
 }
 
-fn channel_json(c: &ChannelModel) -> Value {
+fn channel_json(c: &ChannelModel, zone: TimeZone) -> Value {
     json!({
         "group": c.group,
         "name": c.name,
@@ -645,7 +657,7 @@ fn channel_json(c: &ChannelModel) -> Value {
         "unit": c.unit,
         "description": c.description,
         "sample_rate": c.sample_rate,
-        "properties": properties_json(&c.properties),
+        "properties": properties_json(&c.properties, zone),
     })
 }
 

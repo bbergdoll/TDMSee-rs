@@ -143,6 +143,22 @@ On macOS, use ⌘ in place of Ctrl and Option in place of Alt.
 
 </details>
 
+<details>
+<summary><b>Showing times in the table</b></summary>
+
+Click **Index** at the top of the table's first column to show each row's time instead:
+
+- **Elapsed Time (s)** is seconds from the start of the channel, as on the graph.
+- **Date and Time** is when the sample was taken, in the time zone chosen in the toolbar.
+  The file has to store a start time for this.
+
+A row is the same sample number in every channel, so the channels shown must have the same
+sample rate, and the same start time for dates. Otherwise the table goes back to the index.
+Channels with no sample rate, such as notes, are left out of this, so the time beside them
+belongs to the other channels.
+
+</details>
+
 ## Command line
 
 `tdmsee` does the same from a terminal. It comes with the Windows `.zip`, the `.rpm` and

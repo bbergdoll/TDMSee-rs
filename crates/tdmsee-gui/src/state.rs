@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use tdms::format::{grouped, percent};
-use tdms::{ChannelId, ChannelModel, ChannelWindow, FileModel, Statistics};
+use tdms::{ChannelId, ChannelModel, ChannelWindow, FileModel, Statistics, TimeZone, Timestamp};
+
+use crate::settings::RowLabel;
 
 pub const DEFAULT_POINT_COUNT: usize = 100_000;
 pub const SIZE_PRESETS: [usize; 4] = [1_000, 10_000, 100_000, 1_000_000];
@@ -15,6 +17,63 @@ pub const SIZE_PRESETS: [usize; 4] = [1_000, 10_000, 100_000, 1_000_000];
 pub enum ViewMode {
     Table,
     Graph,
+}
+
+/// How the table labels its rows, worked out for the channels it shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RowTimes {
+    Index,
+    Elapsed { interval: f64 },
+    DateTime { interval: f64, start: Timestamp },
+}
+
+impl RowTimes {
+    /// Row labels of the wanted kind. A row is one sample number across every column,
+    /// so it has one time only if the sampled channels share a rate (and, for dates, a
+    /// start). Channels without a rate, such as notes, have no say. `None` when there
+    /// is no such time.
+    pub fn resolve(kind: RowLabel, channels: &[&ChannelModel]) -> Option<Self> {
+        if kind == RowLabel::Index {
+            return Some(Self::Index);
+        }
+        let mut sampled = channels
+            .iter()
+            .filter_map(|c| Some((c, c.sample_rate.filter(|r| *r > 0.0 && r.is_finite())?)));
+        let (first, rate) = sampled.next()?;
+        let start = first.start_time();
+        let by_date = kind == RowLabel::DateTime;
+        // Rates worked out from an increment can differ in the last digit.
+        let shared = sampled
+            .all(|(c, r)| (r - rate).abs() <= rate * 1e-9 && (!by_date || c.start_time() == start));
+        if !shared {
+            return None;
+        }
+        let interval = 1.0 / rate;
+        if by_date {
+            start.map(|start| Self::DateTime { interval, start })
+        } else {
+            Some(Self::Elapsed { interval })
+        }
+    }
+
+    pub fn kind(&self) -> RowLabel {
+        match self {
+            Self::Index => RowLabel::Index,
+            Self::Elapsed { .. } => RowLabel::ElapsedTime,
+            Self::DateTime { .. } => RowLabel::DateTime,
+        }
+    }
+
+    /// The label of a sample, counted from the start of the channel.
+    pub fn text(&self, sample: usize, zone: TimeZone) -> String {
+        match *self {
+            Self::Index => sample.to_string(),
+            Self::Elapsed { interval } => format!("{:.6}", sample as f64 * interval),
+            Self::DateTime { interval, start } => start
+                .plus_seconds(sample as f64 * interval)
+                .format_micros_in(zone),
+        }
+    }
 }
 
 /// Each analysis tab keeps its own channel selection and table/graph choice.
@@ -524,6 +583,42 @@ mod tests {
         assert_eq!(s.channels_to_load(), vec![2]);
         s.navigate_forward();
         assert_eq!(s.channels_to_load(), vec![0, 2]);
+    }
+
+    #[test]
+    fn row_times_need_a_shared_rate_and_start() {
+        let mut s = state();
+        s.select_all();
+        let mut channels: Vec<ChannelModel> = s.selected_channels().into_iter().cloned().collect();
+        let resolve = |kind, channels: &[ChannelModel]| {
+            RowTimes::resolve(kind, &channels.iter().collect::<Vec<_>>())
+        };
+        let (elapsed, date) = (RowLabel::ElapsedTime, RowLabel::DateTime);
+        assert_eq!(resolve(RowLabel::Index, &channels), Some(RowTimes::Index));
+        assert_eq!(resolve(elapsed, &channels), None, "no channel has a rate");
+
+        // The third channel has no rate and does not get in the way.
+        channels[0].sample_rate = Some(1.0 / 1e-3);
+        channels[1].sample_rate = Some(1000.0);
+        let times = resolve(elapsed, &channels).unwrap();
+        assert_eq!(times.text(100_003, TimeZone::Utc), "100.003000");
+        assert_eq!(resolve(date, &channels), None, "no start time");
+
+        let start = |seconds| tdms::Property {
+            name: "wf_start_time".into(),
+            value: String::new(),
+            timestamp: Some(Timestamp::new(seconds, 0)),
+        };
+        channels[0].properties = vec![start(0)];
+        channels[1].properties = vec![start(0)];
+        let times = resolve(date, &channels).unwrap();
+        assert_eq!(times.text(3, TimeZone::Utc), "1904-01-01 00:00:00.003000");
+        channels[1].properties = vec![start(5)];
+        assert_eq!(resolve(date, &channels), None, "different starts");
+        assert!(resolve(elapsed, &channels).is_some());
+
+        channels[1].sample_rate = Some(500.0);
+        assert_eq!(resolve(elapsed, &channels), None, "different rates");
     }
 
     #[test]

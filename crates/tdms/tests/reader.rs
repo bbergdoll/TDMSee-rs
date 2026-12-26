@@ -502,3 +502,17 @@ fn trailing_garbage_and_broken_tail_keep_earlier_segments() {
     let reader = TdmsReader::open_complete(temp_file("garbage.tdms", &bytes)).unwrap();
     assert_eq!(reader.file_model().groups[0].channels[0].data_count, 3);
 }
+
+#[test]
+fn start_time_includes_the_start_offset() {
+    let reader = TdmsReader::open_complete(testdata("TDMSee Test Coverage.tdms")).unwrap();
+    let file = reader.file_model();
+    let start = |name| {
+        channel(&file, "Waveforms", name)
+            .start_time()
+            .map(|t| t.format())
+    };
+    assert_eq!(start("Sine 1 kHz").unwrap(), "2026-09-22 14:30:00.000");
+    assert_eq!(start("Square 5 Hz").unwrap(), "2026-09-22 14:30:00.250");
+    assert_eq!(start("Thermocouple"), None);
+}

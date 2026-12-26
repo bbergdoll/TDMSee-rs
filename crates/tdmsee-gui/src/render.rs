@@ -9,8 +9,8 @@ use tdms::TimeZone;
 
 use crate::app::*;
 use crate::icons::{icon, Icon};
-use crate::settings::{ChartStyle, ChartTool, ZoomMode};
-use crate::state::{ViewMode, SIZE_PRESETS};
+use crate::settings::{ChartStyle, ChartTool, RowLabel, ZoomMode};
+use crate::state::{RowTimes, ViewMode, SIZE_PRESETS};
 use crate::theme::Theme;
 use crate::ui::{
     button, divider, enabled, icon_button, label, menu_item, menu_panel, segment, segmented,
@@ -109,6 +109,17 @@ impl Render for AppView {
                     this.set_time_zone(TimeZone::Local, cx)
                 }),
             )
+            .on_action(
+                cx.listener(|this, _: &RowLabelIndex, _, cx| {
+                    this.set_row_label(RowLabel::Index, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &RowLabelElapsedTime, _, cx| {
+                this.set_row_label(RowLabel::ElapsedTime, cx)
+            }))
+            .on_action(cx.listener(|this, _: &RowLabelDateTime, _, cx| {
+                this.set_row_label(RowLabel::DateTime, cx)
+            }))
             .on_action(cx.listener(|this, _: &AddTab, _, cx| {
                 if this.file().is_some() {
                     this.state.add_tab();
@@ -417,6 +428,40 @@ impl AppView {
                         .on_click(cx.listener(move |this, _, _, cx| this.set_time_zone(zone, cx))),
                     );
                 }
+            }
+            Popup::RowLabel => {
+                let channels = self.state.filtered_selected_channels();
+                let resolve = |label| RowTimes::resolve(label, &channels);
+                let shown = resolve(self.settings.row_label).map_or(RowLabel::Index, |r| r.kind());
+                for row_label in RowLabel::ALL {
+                    let available = resolve(row_label).is_some();
+                    panel =
+                        panel.child(
+                            enabled(
+                                menu_item(
+                                    row_label.label(),
+                                    row_label.label(),
+                                    shown == row_label,
+                                    theme,
+                                ),
+                                available,
+                            )
+                            .when(available, |el| {
+                                el.on_click(cx.listener(move |this, _, _, cx| {
+                                    this.set_row_label(row_label, cx)
+                                }))
+                            }),
+                        );
+                }
+                let missing = if resolve(RowLabel::ElapsedTime).is_none() {
+                    Some("Times need channels with the same sample rate.")
+                } else if resolve(RowLabel::DateTime).is_none() {
+                    Some("Dates need channels with the same start time.")
+                } else {
+                    None
+                };
+                panel = panel
+                    .children(missing.map(|text| label(text, theme.muted).px(px(10.)).py(px(4.))));
             }
             Popup::Recent => {
                 for (index, path) in self.settings.recent_files.iter().enumerate() {

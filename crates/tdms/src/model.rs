@@ -93,6 +93,17 @@ impl ChannelModel {
         self.data_type == Some(DataType::String)
     }
 
+    /// When the first sample was taken: `wf_start_time`, moved by `wf_start_offset`.
+    pub fn start_time(&self) -> Option<Timestamp> {
+        let property = |name: &str| self.properties.iter().find(|p| p.name == name);
+        let start = property("wf_start_time")?.timestamp?;
+        let offset = property("wf_start_offset")
+            .and_then(|p| p.value.trim().parse::<f64>().ok())
+            .filter(|offset| offset.is_finite())
+            .unwrap_or(0.0);
+        Some(start.plus_seconds(offset))
+    }
+
     /// `1,000 pts`, or `~1,000 pts` while the count is an estimate.
     pub fn count_text(&self) -> String {
         format!(

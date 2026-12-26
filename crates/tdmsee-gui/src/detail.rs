@@ -8,13 +8,13 @@ use tdms::format::fixed;
 use tdms::{ChannelModel, DataType, TimeZone};
 
 use crate::app::{AppView, Popup};
-use crate::icons::Icon;
+use crate::icons::{icon, Icon};
 use crate::scrollbar::{can_scroll, scrollbar, Axis, GUTTER};
-use crate::state::ViewMode;
+use crate::settings::RowLabel;
+use crate::state::{RowTimes, ViewMode};
 use crate::theme::{with_alpha, Theme};
 use crate::ui::{button, divider, enabled, icon_button, label};
 
-const INDEX_WIDTH: f32 = 96.;
 const COLUMN_WIDTH: f32 = 176.;
 /// Local times end in their UTC offset, which does not fit the usual width.
 const LOCAL_TIME_COLUMN_WIDTH: f32 = 220.;
@@ -197,7 +197,9 @@ impl AppView {
             .max()
             .unwrap_or(0);
         let zone = self.settings.time_zone;
-        let width = INDEX_WIDTH + channels.iter().map(|c| column_width(c, zone)).sum::<f32>();
+        let row_times = self.row_times();
+        let label_width = row_label_width(row_times.kind(), zone);
+        let width = label_width + channels.iter().map(|c| column_width(c, zone)).sum::<f32>();
 
         let mut header = div()
             .flex()
@@ -206,11 +208,17 @@ impl AppView {
             .py(px(6.))
             .bg(theme.panel)
             .child(
-                div()
-                    .w(px(INDEX_WIDTH))
-                    .px(px(8.))
-                    .text_size(px(12.))
-                    .child("Index"),
+                div().flex().items_start().w(px(label_width)).child(
+                    button("row-label", theme)
+                        .max_w_full()
+                        .bg(gpui::transparent_black())
+                        .px(px(8.))
+                        .child(row_times.kind().label())
+                        .child(icon(Icon::ChevronDown, theme.muted, 10.))
+                        .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                            this.toggle_popup(Popup::RowLabel, event.position(), cx)
+                        })),
+                ),
             );
         for c in &channels {
             // Group above the channel name: names are only unique within a group.
@@ -250,6 +258,8 @@ impl AppView {
                 let channels = this.state.filtered_selected_channels();
                 let start = this.state.read_start;
                 let zone = this.settings.time_zone;
+                let row_times = this.row_times();
+                let label_width = row_label_width(row_times.kind(), zone);
                 range
                     .map(|i| {
                         let mut row = div()
@@ -263,9 +273,9 @@ impl AppView {
                             .when(i % 2 == 1, |el| el.bg(theme.row_alt))
                             .child(
                                 div()
-                                    .w(px(INDEX_WIDTH))
+                                    .w(px(label_width))
                                     .px(px(8.))
-                                    .child((start + i).to_string()),
+                                    .child(row_times.text(start + i, zone)),
                             );
                         for c in &channels {
                             let text = this
@@ -353,6 +363,13 @@ impl AppView {
                     .bottom(px(2.)),
                 )
             })
+    }
+
+    /// The table's row labels: the chosen kind, or the index when the channels shown
+    /// have no such time in common.
+    fn row_times(&self) -> RowTimes {
+        let channels = self.state.filtered_selected_channels();
+        RowTimes::resolve(self.settings.row_label, &channels).unwrap_or(RowTimes::Index)
     }
 
     // MARK: read window bar
@@ -584,6 +601,15 @@ impl AppView {
         } else {
             cx.notify();
         }
+    }
+}
+
+fn row_label_width(label: RowLabel, zone: TimeZone) -> f32 {
+    match (label, zone) {
+        (RowLabel::Index, _) => 96.,
+        (RowLabel::ElapsedTime, _) => 130.,
+        (RowLabel::DateTime, TimeZone::Utc) => 196.,
+        (RowLabel::DateTime, TimeZone::Local) => 240.,
     }
 }
 

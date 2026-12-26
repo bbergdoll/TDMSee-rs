@@ -17,7 +17,7 @@ use gpui::{
 use tdms::{ChannelId, ChannelModel, FileModel, TdmsReader, TimeZone, BACKGROUND_SLICE};
 
 use crate::chart::{self, ChartState, Series};
-use crate::settings::{ChartStyle, ChartTool, Settings, ZoomDirection, ZoomMode};
+use crate::settings::{ChartStyle, ChartTool, RowLabel, Settings, ZoomDirection, ZoomMode};
 use crate::state::{AppState, ViewMode};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
@@ -52,6 +52,9 @@ actions!(
         PanTool,
         TimeZoneUtc,
         TimeZoneLocal,
+        RowLabelIndex,
+        RowLabelElapsedTime,
+        RowLabelDateTime,
         ClearRecent,
         AddTab,
         About,
@@ -103,6 +106,7 @@ pub enum Popup {
     ChartStyle,
     ZoomMode,
     TimeZone,
+    RowLabel,
     Recent,
     TabMenu(u64),
 }
@@ -713,6 +717,13 @@ impl AppView {
         cx.notify();
     }
 
+    pub fn set_row_label(&mut self, label: RowLabel, cx: &mut Context<Self>) {
+        self.settings.row_label = label;
+        self.settings.save();
+        self.popup = None;
+        cx.notify();
+    }
+
     pub fn toggle_cursor(&mut self, cx: &mut Context<Self>) {
         self.settings.cursor_enabled = !self.settings.cursor_enabled;
         if !self.settings.cursor_enabled {
@@ -881,6 +892,15 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
                     ],
                 }),
                 MenuItem::separator(),
+                MenuItem::submenu(Menu {
+                    name: "Table Rows".into(),
+                    disabled: false,
+                    items: vec![
+                        MenuItem::action(RowLabel::Index.label(), RowLabelIndex),
+                        MenuItem::action(RowLabel::ElapsedTime.label(), RowLabelElapsedTime),
+                        MenuItem::action(RowLabel::DateTime.label(), RowLabelDateTime),
+                    ],
+                }),
                 MenuItem::submenu(Menu {
                     name: "Time Zone".into(),
                     disabled: false,

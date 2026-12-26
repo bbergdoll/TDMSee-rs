@@ -51,6 +51,43 @@ impl Timestamp {
         }
     }
 
+    /// Like [`format_in`](Self::format_in) but rounded to the microsecond, for the
+    /// times of samples, which are often closer together than a millisecond.
+    pub fn format_micros_in(&self, zone: TimeZone) -> String {
+        const MICROS: u128 = 1_000_000;
+        let micros = (u128::from(self.fraction) * MICROS + (1 << 63)) >> 64;
+        let rounded = Self::new(
+            self.seconds.saturating_add((micros / MICROS) as i64),
+            // Rounded up, so that formatting, which truncates, gives these digits back.
+            (((micros % MICROS) << 64).div_ceil(MICROS)) as u64,
+        );
+        let text = rounded.format_in(zone);
+        if text.is_empty() {
+            return text;
+        }
+        // The date, time and milliseconds end at the same place in either zone.
+        let end = text.find('.').map_or(text.len(), |dot| dot + 1);
+        format!(
+            "{}{:06}{}",
+            &text[..end],
+            micros % MICROS,
+            &text[(end + 3).min(text.len())..]
+        )
+    }
+
+    /// The time this many seconds later (or earlier, when negative).
+    pub fn plus_seconds(&self, seconds: f64) -> Self {
+        let whole = seconds.floor();
+        let part = ((seconds - whole) * 2f64.powi(64)) as u64;
+        let (fraction, carry) = self.fraction.overflowing_add(part);
+        Self::new(
+            self.seconds
+                .saturating_add(whole as i64)
+                .saturating_add(i64::from(carry)),
+            fraction,
+        )
+    }
+
     /// `yyyy-MM-dd HH:mm:ss.SSS±HH:MM`. The offset keeps times apart in the hour that
     /// repeats when daylight saving time ends.
     fn format_with_offset(&self, zone: &jiff::tz::TimeZone) -> String {
@@ -149,9 +186,27 @@ mod tests {
     }
 
     #[test]
+    fn sample_times_are_rounded_to_the_microsecond() {
+        let start = Timestamp::new(1_790_087_400 + EPOCH_OFFSET, 0);
+        let at = |seconds| start.plus_seconds(seconds).format_micros_in(TimeZone::Utc);
+        assert_eq!(at(0.0), "2026-09-22 14:30:00.000000");
+        // 0.003 has no exact binary form and must not read as .002999.
+        assert_eq!(at(0.003), "2026-09-22 14:30:00.003000");
+        assert_eq!(at(0.00001), "2026-09-22 14:30:00.000010");
+        assert_eq!(at(59.999_999_9), "2026-09-22 14:31:00.000000");
+        assert_eq!(at(-0.25), "2026-09-22 14:29:59.750000");
+        // The fraction carries into the seconds.
+        let half = Timestamp::new(start.seconds, 1 << 63);
+        assert_eq!(half.plus_seconds(0.5), start.plus_seconds(1.0));
+    }
+
+    #[test]
     fn out_of_range_times_do_not_panic() {
         for seconds in [i64::MIN, i64::MAX] {
             assert_eq!(Timestamp::new(seconds, 0).format_in(TimeZone::Local), "");
+            let late =
+                Timestamp::new(seconds, u64::MAX).plus_seconds(f64::MAX.copysign(seconds as f64));
+            assert_eq!(late.format_micros_in(TimeZone::Local), "");
         }
         // Past the year 9999.
         let far = Timestamp::new(400_000_000_000, 0);

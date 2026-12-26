@@ -17,6 +17,60 @@ pub enum ViewMode {
     Graph,
 }
 
+/// Where a channel goes on the graph's x-axis.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Placement {
+    /// Seconds from the axis's zero to the start of the channel.
+    pub offset: f64,
+    /// Why the channel does not line up with the others, when it cannot.
+    pub note: Option<&'static str>,
+}
+
+/// Places channels by when they were recorded: `wf_start_time` plus `wf_start_offset`,
+/// with zero at the earliest of them. A channel that lacks what it takes is drawn from
+/// zero (or its own offset) with a note saying so, if others do have it.
+pub fn placements(channels: &[&ChannelModel]) -> Vec<Placement> {
+    let sampled = |c: &ChannelModel| c.sample_rate.is_some_and(|r| r > 0.0);
+    let any_sampled = channels.iter().any(|c| sampled(c));
+    // Measured from one of the start times, to keep the precision of the differences.
+    let reference = channels
+        .iter()
+        .filter(|c| sampled(c))
+        .find_map(|c| c.start_time);
+    let start = |c: &ChannelModel| {
+        c.start_time
+            .zip(reference)
+            .map(|(t, reference)| t.seconds_since(&reference) + c.start_offset)
+    };
+    let earliest = channels
+        .iter()
+        .filter(|c| sampled(c))
+        .filter_map(|c| start(c))
+        .fold(f64::INFINITY, f64::min);
+    channels
+        .iter()
+        .map(|c| {
+            if !sampled(c) {
+                // Drawn by sample number, which means nothing on an axis in seconds.
+                return Placement {
+                    offset: 0.0,
+                    note: any_sampled.then_some("no sample rate"),
+                };
+            }
+            match start(c) {
+                Some(start) => Placement {
+                    offset: start - earliest,
+                    note: None,
+                },
+                None => Placement {
+                    offset: c.start_offset,
+                    note: reference.map(|_| "no start time"),
+                },
+            }
+        })
+        .collect()
+}
+
 /// Each analysis tab keeps its own channel selection and table/graph choice.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnalysisTab {
@@ -404,6 +458,8 @@ mod tests {
                 description: None,
                 properties: vec![],
                 sample_rate: None,
+                start_time: None,
+                start_offset: 0.0,
                 data_count: *count,
                 data_count_is_estimated: false,
                 color_index: id,
@@ -524,6 +580,37 @@ mod tests {
         assert_eq!(s.channels_to_load(), vec![2]);
         s.navigate_forward();
         assert_eq!(s.channels_to_load(), vec![0, 2]);
+    }
+
+    #[test]
+    fn channels_are_placed_by_start_time() {
+        let mut s = state();
+        s.select_all();
+        let mut c: Vec<ChannelModel> = s.selected_channels().into_iter().cloned().collect();
+        let place = |c: &[ChannelModel]| -> Vec<(f64, Option<&str>)> {
+            placements(&c.iter().collect::<Vec<_>>())
+                .iter()
+                .map(|p| (p.offset, p.note))
+                .collect()
+        };
+        assert_eq!(place(&c), [(0.0, None); 3], "all by sample number");
+
+        // Without start times, the offsets alone count.
+        c.iter_mut().for_each(|c| c.sample_rate = Some(10.0));
+        c[1].start_offset = 0.25;
+        assert_eq!(place(&c), [(0.0, None), (0.25, None), (0.0, None)]);
+
+        // Zero is the earliest start, whichever channel has it.
+        let time = |seconds: i64| Some(tdms::Timestamp::new(3_872_932_200 + seconds, 0));
+        c[0].start_time = time(60);
+        c[1].start_time = time(0);
+        c[2].start_time = time(1);
+        assert_eq!(place(&c), [(59.75, None), (0.0, None), (0.75, None)]);
+
+        c[2].start_time = None;
+        assert_eq!(place(&c)[2], (0.0, Some("no start time")));
+        c[2].sample_rate = None;
+        assert_eq!(place(&c)[2], (0.0, Some("no sample rate")));
     }
 
     #[test]

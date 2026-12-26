@@ -146,6 +146,8 @@ impl TdmsReader {
                     .filter(|d| !d.is_empty()),
                 properties: model::map_properties(props),
                 sample_rate: model::sample_rate(props),
+                start_time: model::start_time(props),
+                start_offset: model::start_offset(props),
                 data_count: count,
                 data_count_is_estimated: estimated,
                 color_index: position % PALETTE_SIZE,

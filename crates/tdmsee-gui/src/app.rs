@@ -18,7 +18,7 @@ use tdms::{ChannelId, ChannelModel, FileModel, TdmsReader, BACKGROUND_SLICE};
 
 use crate::chart::{self, ChartState, Series};
 use crate::settings::{ChartStyle, ChartTool, Settings, ZoomDirection, ZoomMode};
-use crate::state::{AppState, ViewMode};
+use crate::state::{placements, AppState, ViewMode};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::Theme;
 
@@ -617,14 +617,17 @@ impl AppView {
     pub fn chart_series(&self, cx: &App) -> Vec<Series> {
         let theme = Self::theme(cx);
         let plotted = self.state.filtered_selected_channels();
+        // Placed among all of them, so nothing shifts as the rest finish loading.
         plotted
             .iter()
-            .filter_map(|c| {
+            .zip(placements(&plotted))
+            .filter_map(|(c, placement)| {
                 let data = self.state.channel_data.get(&c.id)?.clone();
                 (!data.values.is_empty()).then(|| Series {
                     label: self.state.chart_label(c, &plotted),
                     color: theme.series(c.color_index),
                     data,
+                    placement,
                 })
             })
             .collect()

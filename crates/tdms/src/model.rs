@@ -2,7 +2,8 @@
 
 use std::path::PathBuf;
 
-use crate::types::{DataType, Properties};
+use crate::timestamp::Timestamp;
+use crate::types::{DataType, Properties, PropertyValue};
 
 /// Stable channel identifier: its position in the file's index. Identifiers survive
 /// the refresh that background indexing produces, so selections stay valid.
@@ -60,6 +61,10 @@ pub struct ChannelModel {
     pub description: Option<String>,
     pub properties: Vec<Property>,
     pub sample_rate: Option<f64>,
+    /// `wf_start_time`, when the file has one that was filled in.
+    pub start_time: Option<Timestamp>,
+    /// `wf_start_offset`: seconds from the start time to the first sample.
+    pub start_offset: f64,
     pub data_count: usize,
     /// True while `data_count` is extrapolated from the part of the file indexed so
     /// far; it becomes exact once indexing finishes.
@@ -174,6 +179,22 @@ pub(crate) fn sample_rate(properties: &Properties) -> Option<f64> {
     ["SampleRate", "sample_rate", "sampling_rate", "SamplingRate"]
         .iter()
         .find_map(|key| properties.get(key).and_then(|v| v.as_number()))
+}
+
+/// LabVIEW writes a start time nobody set as zero, the 1904 epoch; that is no time.
+pub(crate) fn start_time(properties: &Properties) -> Option<Timestamp> {
+    match properties.get("wf_start_time") {
+        Some(PropertyValue::Timestamp(t)) if *t != Timestamp::default() => Some(*t),
+        _ => None,
+    }
+}
+
+pub(crate) fn start_offset(properties: &Properties) -> f64 {
+    properties
+        .get("wf_start_offset")
+        .and_then(|v| v.as_number())
+        .filter(|offset| offset.is_finite())
+        .unwrap_or(0.0)
 }
 
 /// Series colours, in the order the Swift app assigned them.

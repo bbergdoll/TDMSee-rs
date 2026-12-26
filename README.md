@@ -109,6 +109,10 @@ TDMSee shows one part of a channel at a time. The bar along the bottom controls 
 - **Cursor** shows each channel's value under the pointer.
 - **Chart Style** draws lines, points or both.
 
+Channels line up by when they were recorded, using the start time and offset stored in
+the file. Zero is the start of the earliest channel shown. The legend marks a channel that
+can't be lined up with the others because the file has no start time or sample rate for it.
+
 </details>
 
 <details>

@@ -8,13 +8,13 @@ use tdms::format::fixed;
 use tdms::{ChannelModel, DataType, TimeZone};
 
 use crate::app::{AppView, Popup};
-use crate::icons::Icon;
+use crate::icons::{icon, Icon};
 use crate::scrollbar::{can_scroll, scrollbar, Axis, GUTTER};
-use crate::state::ViewMode;
+use crate::settings::RowLabel;
+use crate::state::{column_groups, ViewMode};
 use crate::theme::{with_alpha, Theme};
 use crate::ui::{button, divider, enabled, icon_button, label};
 
-const INDEX_WIDTH: f32 = 96.;
 const COLUMN_WIDTH: f32 = 176.;
 /// Local times end in their UTC offset, which does not fit the usual width.
 const LOCAL_TIME_COLUMN_WIDTH: f32 = 220.;
@@ -197,49 +197,79 @@ impl AppView {
             .max()
             .unwrap_or(0);
         let zone = self.settings.time_zone;
-        let width = INDEX_WIDTH + channels.iter().map(|c| column_width(c, zone)).sum::<f32>();
+        let groups = column_groups(
+            self.settings.row_label,
+            &channels.iter().collect::<Vec<_>>(),
+        );
+        let width = groups
+            .iter()
+            .map(|g| row_label_width(g.times.kind(), zone))
+            .chain(channels.iter().map(|c| column_width(c, zone)))
+            .sum::<f32>();
 
         let mut header = div()
             .flex()
             .flex_none()
             .h(px(TABLE_HEADER_HEIGHT))
             .py(px(6.))
-            .bg(theme.panel)
-            .child(
+            .bg(theme.panel);
+        for (i, group) in groups.iter().enumerate() {
+            let detail = |text: String| {
                 div()
-                    .w(px(INDEX_WIDTH))
                     .px(px(8.))
-                    .text_size(px(12.))
-                    .child("Index"),
-            );
-        for c in &channels {
-            // Group above the channel name: names are only unique within a group.
+                    .text_size(px(10.))
+                    .text_color(theme.muted)
+                    .child(text)
+            };
             header = header.child(
                 div()
                     .flex()
                     .flex_col()
-                    .w(px(column_width(c, zone) - 4.))
-                    .mr(px(4.))
-                    .px(px(8.))
-                    .py(px(5.))
-                    .rounded(px(4.))
-                    .bg(with_alpha(theme.series(c.color_index), 0.12))
+                    .items_start()
+                    .w(px(row_label_width(group.times.kind(), zone)))
                     .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(theme.muted)
-                            .truncate()
-                            .child(c.group.clone()),
+                        button(("row-label", i), theme)
+                            .max_w_full()
+                            .bg(gpui::transparent_black())
+                            .px(px(8.))
+                            .child(group.times.kind().label())
+                            .child(icon(Icon::ChevronDown, theme.muted, 10.))
+                            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                                this.toggle_popup(Popup::RowLabel, event.position(), cx)
+                            })),
                     )
-                    .child(div().text_size(px(12.)).truncate().child(c.name.clone()))
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .text_color(theme.muted)
-                            .truncate()
-                            .child(c.unit.clone().unwrap_or(" ".into())),
-                    ),
+                    .children(group.rate.map(|rate| detail(format!("{rate:.2} Hz"))))
+                    .children(group.note.map(|note| detail(note.into()))),
             );
+            for c in group.channels.iter().map(|&i| &channels[i]) {
+                // Group above the channel name: names are only unique within a group.
+                header = header.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .w(px(column_width(c, zone) - 4.))
+                        .mr(px(4.))
+                        .px(px(8.))
+                        .py(px(5.))
+                        .rounded(px(4.))
+                        .bg(with_alpha(theme.series(c.color_index), 0.12))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(theme.muted)
+                                .truncate()
+                                .child(c.group.clone()),
+                        )
+                        .child(div().text_size(px(12.)).truncate().child(c.name.clone()))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(theme.muted)
+                                .truncate()
+                                .child(c.unit.clone().unwrap_or(" ".into())),
+                        ),
+                );
+            }
         }
 
         let list = uniform_list(
@@ -250,6 +280,21 @@ impl AppView {
                 let channels = this.state.filtered_selected_channels();
                 let start = this.state.read_start;
                 let zone = this.settings.time_zone;
+                // Each group's labels stop with its longest channel.
+                let groups: Vec<_> = column_groups(this.settings.row_label, &channels)
+                    .into_iter()
+                    .map(|group| {
+                        let rows = group
+                            .channels
+                            .iter()
+                            .filter_map(|&i| this.state.channel_data.get(&channels[i].id))
+                            .map(|w| w.len())
+                            .max()
+                            .unwrap_or(0);
+                        (group, rows)
+                    })
+                    .collect();
+                let several = groups.len() > 1;
                 range
                     .map(|i| {
                         let mut row = div()
@@ -260,30 +305,39 @@ impl AppView {
                             .text_size(px(12.))
                             .border_b_1()
                             .border_color(theme.row_alt)
-                            .when(i % 2 == 1, |el| el.bg(theme.row_alt))
-                            .child(
-                                div()
-                                    .w(px(INDEX_WIDTH))
-                                    .px(px(8.))
-                                    .child((start + i).to_string()),
-                            );
-                        for c in &channels {
-                            let text = this
-                                .state
-                                .channel_data
-                                .get(&c.id)
-                                .and_then(|w| match w.text(i, zone) {
-                                    Some(text) => Some(text.replace(['\n', '\r', '\t'], " ")),
-                                    None => w.values.get(i).map(|v| fixed(*v, 6)),
-                                })
-                                .unwrap_or_default();
+                            .when(i % 2 == 1, |el| el.bg(theme.row_alt));
+                        for (group, rows) in &groups {
                             row = row.child(
                                 div()
-                                    .w(px(column_width(c, zone)))
+                                    .w(px(row_label_width(group.times.kind(), zone)))
+                                    .h_full()
+                                    .flex()
+                                    .items_center()
                                     .px(px(8.))
-                                    .truncate()
-                                    .child(text),
+                                    // Told apart from the values around them.
+                                    .when(several, |el| el.text_color(theme.muted))
+                                    .when(i < *rows, |el| {
+                                        el.child(group.times.text(start + i, zone))
+                                    }),
                             );
+                            for c in group.channels.iter().map(|&i| channels[i]) {
+                                let text = this
+                                    .state
+                                    .channel_data
+                                    .get(&c.id)
+                                    .and_then(|w| match w.text(i, zone) {
+                                        Some(text) => Some(text.replace(['\n', '\r', '\t'], " ")),
+                                        None => w.values.get(i).map(|v| fixed(*v, 6)),
+                                    })
+                                    .unwrap_or_default();
+                                row = row.child(
+                                    div()
+                                        .w(px(column_width(c, zone)))
+                                        .px(px(8.))
+                                        .truncate()
+                                        .child(text),
+                                );
+                            }
                         }
                         row
                     })
@@ -584,6 +638,15 @@ impl AppView {
         } else {
             cx.notify();
         }
+    }
+}
+
+fn row_label_width(label: RowLabel, zone: TimeZone) -> f32 {
+    match (label, zone) {
+        (RowLabel::Index, _) => 96.,
+        (RowLabel::ElapsedTime, _) => 130.,
+        (RowLabel::DateTime, TimeZone::Utc) => 196.,
+        (RowLabel::DateTime, TimeZone::Local) => 240.,
     }
 }
 

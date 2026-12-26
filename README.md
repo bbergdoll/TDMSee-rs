@@ -147,6 +147,26 @@ On macOS, use ⌘ in place of Ctrl and Option in place of Alt.
 
 </details>
 
+<details>
+<summary><b>Showing times in the table</b></summary>
+
+Click **Index** at the top of the table's first column to show each row's time instead:
+
+- **Elapsed Time (s)** is the same time as on the graph, with zero at the start of the
+  earliest channel shown.
+- **Date and Time** is when the sample was taken, in the time zone chosen in the toolbar.
+  The file has to store a start time for this.
+
+A row is the same sample number in every channel. Channels with different sample rates or
+start times took that sample at different times, so the table puts channels that match side
+by side, each group with its own time column. To see what channels did at the same moment,
+use the graph.
+
+A group whose channels have no start time shows elapsed time, and one with no sample rate
+shows the index. CSV export always writes the index.
+
+</details>
+
 ## Command line
 
 `tdmsee` does the same from a terminal. It comes with the Windows `.zip`, the `.rpm` and

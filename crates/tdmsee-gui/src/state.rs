@@ -6,7 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use tdms::format::{grouped, percent};
-use tdms::{ChannelId, ChannelModel, ChannelWindow, FileModel, Statistics};
+use tdms::{ChannelId, ChannelModel, ChannelWindow, FileModel, Statistics, TimeZone, Timestamp};
+
+use crate::settings::RowLabel;
 
 pub const DEFAULT_POINT_COUNT: usize = 100_000;
 pub const SIZE_PRESETS: [usize; 4] = [1_000, 10_000, 100_000, 1_000_000];
@@ -15,6 +17,127 @@ pub const SIZE_PRESETS: [usize; 4] = [1_000, 10_000, 100_000, 1_000_000];
 pub enum ViewMode {
     Table,
     Graph,
+}
+
+/// What the first column of a group shows for each sample, counted from the start of
+/// the channel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RowTimes {
+    Index,
+    /// Seconds from the same zero as the graph's axis, which is `offset` before the
+    /// channel starts.
+    Elapsed {
+        interval: f64,
+        offset: f64,
+    },
+    DateTime {
+        interval: f64,
+        start: Timestamp,
+    },
+}
+
+impl RowTimes {
+    pub fn kind(&self) -> RowLabel {
+        match self {
+            Self::Index => RowLabel::Index,
+            Self::Elapsed { .. } => RowLabel::ElapsedTime,
+            Self::DateTime { .. } => RowLabel::DateTime,
+        }
+    }
+
+    pub fn text(&self, sample: usize, zone: TimeZone) -> String {
+        match *self {
+            Self::Index => sample.to_string(),
+            Self::Elapsed { interval, offset } => {
+                format!("{:.6}", offset + sample as f64 * interval)
+            }
+            Self::DateTime { interval, start } => start
+                .plus_seconds(sample as f64 * interval)
+                .format_micros_in(zone),
+        }
+    }
+}
+
+/// Channels shown side by side in the table behind one column of row labels.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnGroup {
+    pub times: RowTimes,
+    /// The channels' sample rate, when the labels are times.
+    pub rate: Option<f64>,
+    /// Why the group does not line up with the others, when it cannot.
+    pub note: Option<&'static str>,
+    /// Positions in the list of channels that was grouped.
+    pub channels: Vec<usize>,
+}
+
+/// The kind of label to use when `wanted` is chosen: dates need a start time and
+/// elapsed times a sample rate, in at least one of the channels.
+pub fn available_label(wanted: RowLabel, channels: &[&ChannelModel]) -> RowLabel {
+    let mut sampled = channels.iter().filter(|c| is_sampled(c)).peekable();
+    if wanted == RowLabel::Index || sampled.peek().is_none() {
+        RowLabel::Index
+    } else if wanted == RowLabel::DateTime && !sampled.any(|c| c.start_time.is_some()) {
+        RowLabel::ElapsedTime
+    } else {
+        wanted
+    }
+}
+
+/// Splits the table's channels into groups whose samples were taken at the same times:
+/// a row is one sample number, so channels only share its time if they share a rate and
+/// a start. Groups come in the order of their first channels. Channels without a rate
+/// go by index, and a channel without a start time shows elapsed time even when dates
+/// are chosen. Labelled by index, everything is one group.
+pub fn column_groups(wanted: RowLabel, channels: &[&ChannelModel]) -> Vec<ColumnGroup> {
+    let label = available_label(wanted, channels);
+    if label == RowLabel::Index {
+        return vec![ColumnGroup {
+            times: RowTimes::Index,
+            rate: None,
+            note: None,
+            channels: (0..channels.len()).collect(),
+        }];
+    }
+    let mut groups: Vec<(Placement, ColumnGroup)> = Vec::new();
+    for (i, (c, placement)) in channels.iter().zip(placements(channels)).enumerate() {
+        let rate = c.sample_rate.filter(|_| is_sampled(c));
+        let same_rate = |other: Option<f64>| match (rate, other) {
+            // Rates worked out from an increment can differ in the last digit.
+            (Some(a), Some(b)) => (a - b).abs() <= a * 1e-9,
+            (a, b) => a == b,
+        };
+        if let Some((_, group)) = groups
+            .iter_mut()
+            .find(|(p, group)| *p == placement && same_rate(group.rate))
+        {
+            group.channels.push(i);
+            continue;
+        }
+        let times = match (rate.map(|r| 1.0 / r), c.start_time) {
+            (None, _) => RowTimes::Index,
+            (Some(interval), Some(start)) if label == RowLabel::DateTime => RowTimes::DateTime {
+                interval,
+                start: start.plus_seconds(c.start_offset),
+            },
+            (Some(interval), _) => RowTimes::Elapsed {
+                interval,
+                offset: placement.offset,
+            },
+        };
+        let group = ColumnGroup {
+            times,
+            rate,
+            note: placement.note,
+            channels: vec![i],
+        };
+        groups.push((placement, group));
+    }
+    groups.into_iter().map(|(_, group)| group).collect()
+}
+
+/// Whether a channel's samples have times.
+fn is_sampled(channel: &ChannelModel) -> bool {
+    channel.sample_rate.is_some_and(|r| r > 0.0)
 }
 
 /// Where a channel goes on the graph's x-axis.
@@ -30,12 +153,11 @@ pub struct Placement {
 /// with zero at the earliest of them. A channel that lacks what it takes is drawn from
 /// zero (or its own offset) with a note saying so, if others do have it.
 pub fn placements(channels: &[&ChannelModel]) -> Vec<Placement> {
-    let sampled = |c: &ChannelModel| c.sample_rate.is_some_and(|r| r > 0.0);
-    let any_sampled = channels.iter().any(|c| sampled(c));
+    let any_sampled = channels.iter().any(|c| is_sampled(c));
     // Measured from one of the start times, to keep the precision of the differences.
     let reference = channels
         .iter()
-        .filter(|c| sampled(c))
+        .filter(|c| is_sampled(c))
         .find_map(|c| c.start_time);
     let start = |c: &ChannelModel| {
         c.start_time
@@ -44,13 +166,13 @@ pub fn placements(channels: &[&ChannelModel]) -> Vec<Placement> {
     };
     let earliest = channels
         .iter()
-        .filter(|c| sampled(c))
+        .filter(|c| is_sampled(c))
         .filter_map(|c| start(c))
         .fold(f64::INFINITY, f64::min);
     channels
         .iter()
         .map(|c| {
-            if !sampled(c) {
+            if !is_sampled(c) {
                 // Drawn by sample number, which means nothing on an axis in seconds.
                 return Placement {
                     offset: 0.0,
@@ -580,6 +702,58 @@ mod tests {
         assert_eq!(s.channels_to_load(), vec![2]);
         s.navigate_forward();
         assert_eq!(s.channels_to_load(), vec![0, 2]);
+    }
+
+    #[test]
+    fn columns_are_grouped_by_rate_and_start() {
+        let mut s = state();
+        s.select_all();
+        let mut c: Vec<ChannelModel> = s.selected_channels().into_iter().cloned().collect();
+        let group = |kind, c: &[ChannelModel]| column_groups(kind, &c.iter().collect::<Vec<_>>());
+        let members = |groups: &[ColumnGroup]| -> Vec<Vec<usize>> {
+            groups.iter().map(|g| g.channels.clone()).collect()
+        };
+        let first = |g: &ColumnGroup| g.times.text(0, TimeZone::Utc);
+        let (elapsed, date) = (RowLabel::ElapsedTime, RowLabel::DateTime);
+
+        // No rates: every kind falls back to one group by index.
+        for kind in RowLabel::ALL {
+            let groups = group(kind, &c);
+            assert_eq!(members(&groups), [[0, 1, 2]]);
+            assert_eq!(groups[0].times, RowTimes::Index);
+        }
+
+        // The first and last match, give or take rounding, and move together.
+        c[0].sample_rate = Some(1000.0);
+        c[1].sample_rate = Some(500.0);
+        c[2].sample_rate = Some(1000.0 * (1.0 + 1e-15));
+        let groups = group(elapsed, &c);
+        assert_eq!(members(&groups), [vec![0, 2], vec![1]]);
+        assert_eq!(groups[0].times.text(100_003, TimeZone::Utc), "100.003000");
+        assert_eq!(groups[1].times.text(3, TimeZone::Utc), "0.006000");
+        // Dates need a start time.
+        assert_eq!(group(date, &c), groups);
+        assert_eq!(members(&group(RowLabel::Index, &c)), [[0, 1, 2]]);
+
+        // The same rate from different starts is two groups, on the graph's zero.
+        let start = Timestamp::new(3_872_932_200, 0);
+        c.iter_mut().for_each(|c| c.start_time = Some(start));
+        c[2].start_offset = 0.25;
+        let groups = group(elapsed, &c);
+        assert_eq!(members(&groups), [[0], [1], [2]]);
+        assert_eq!(first(&groups[2]), "0.250000");
+        let groups = group(date, &c);
+        assert_eq!(first(&groups[0]), "2026-09-22 14:30:00.000000");
+        assert_eq!(first(&groups[2]), "2026-09-22 14:30:00.250000");
+
+        // Channels missing a start or a rate say so and show what they can.
+        c[1].start_time = None;
+        c[2].sample_rate = None;
+        let groups = group(date, &c);
+        assert_eq!(groups[1].times.kind(), elapsed);
+        assert_eq!(groups[1].note, Some("no start time"));
+        assert_eq!(groups[2].times, RowTimes::Index);
+        assert_eq!(groups[2].note, Some("no sample rate"));
     }
 
     #[test]

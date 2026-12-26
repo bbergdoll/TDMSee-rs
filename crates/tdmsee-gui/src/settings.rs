@@ -70,6 +70,29 @@ impl ChartStyle {
     }
 }
 
+/// What the table's first column shows for each row.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RowLabel {
+    #[default]
+    Index,
+    /// Seconds from the start of the channel, as on the graph's axis.
+    ElapsedTime,
+    /// The date and time each sample was taken.
+    DateTime,
+}
+
+impl RowLabel {
+    pub const ALL: [RowLabel; 3] = [Self::Index, Self::ElapsedTime, Self::DateTime];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Index => "Index",
+            Self::ElapsedTime => "Elapsed Time (s)",
+            Self::DateTime => "Date and Time",
+        }
+    }
+}
+
 /// How [`TimeZone`] is stored; the reader crate does not depend on serde.
 #[derive(Serialize, Deserialize)]
 #[serde(remote = "TimeZone")]
@@ -88,6 +111,7 @@ pub struct Settings {
     pub zoom_direction: ZoomDirection,
     pub chart_style: ChartStyle,
     pub inspector_shown: bool,
+    pub row_label: RowLabel,
     /// The zone timestamps are shown and exported in.
     #[serde(with = "StoredTimeZone")]
     pub time_zone: TimeZone,
@@ -103,6 +127,7 @@ impl Default for Settings {
             zoom_direction: ZoomDirection::In,
             chart_style: ChartStyle::Line,
             inspector_shown: true,
+            row_label: RowLabel::Index,
             time_zone: TimeZone::Utc,
         }
     }

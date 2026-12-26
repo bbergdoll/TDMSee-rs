@@ -5,6 +5,7 @@ use gpui::{
     Focusable, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Window,
 };
 use tdms::format::fixed;
+use tdms::{ChannelModel, DataType, TimeZone};
 
 use crate::app::{AppView, Popup};
 use crate::icons::Icon;
@@ -15,6 +16,8 @@ use crate::ui::{button, divider, enabled, icon_button, label};
 
 const INDEX_WIDTH: f32 = 96.;
 const COLUMN_WIDTH: f32 = 176.;
+/// Local times end in their UTC offset, which does not fit the usual width.
+const LOCAL_TIME_COLUMN_WIDTH: f32 = 220.;
 const TABLE_ROW_HEIGHT: f32 = 22.;
 /// Fixed so the table's vertical scrollbar can start just below it.
 const TABLE_HEADER_HEIGHT: f32 = 76.;
@@ -193,7 +196,8 @@ impl AppView {
             .map(|w| w.len())
             .max()
             .unwrap_or(0);
-        let width = INDEX_WIDTH + COLUMN_WIDTH * channels.len() as f32;
+        let zone = self.settings.time_zone;
+        let width = INDEX_WIDTH + channels.iter().map(|c| column_width(c, zone)).sum::<f32>();
 
         let mut header = div()
             .flex()
@@ -214,7 +218,7 @@ impl AppView {
                 div()
                     .flex()
                     .flex_col()
-                    .w(px(COLUMN_WIDTH - 4.))
+                    .w(px(column_width(c, zone) - 4.))
                     .mr(px(4.))
                     .px(px(8.))
                     .py(px(5.))
@@ -245,6 +249,7 @@ impl AppView {
                 let theme = AppView::theme(cx);
                 let channels = this.state.filtered_selected_channels();
                 let start = this.state.read_start;
+                let zone = this.settings.time_zone;
                 range
                     .map(|i| {
                         let mut row = div()
@@ -267,13 +272,18 @@ impl AppView {
                                 .state
                                 .channel_data
                                 .get(&c.id)
-                                .and_then(|w| match w.strings.as_ref().and_then(|s| s.get(i)) {
+                                .and_then(|w| match w.text(i, zone) {
                                     Some(text) => Some(text.replace(['\n', '\r', '\t'], " ")),
                                     None => w.values.get(i).map(|v| fixed(*v, 6)),
                                 })
                                 .unwrap_or_default();
-                            row = row
-                                .child(div().w(px(COLUMN_WIDTH)).px(px(8.)).truncate().child(text));
+                            row = row.child(
+                                div()
+                                    .w(px(column_width(c, zone)))
+                                    .px(px(8.))
+                                    .truncate()
+                                    .child(text),
+                            );
                         }
                         row
                     })
@@ -574,6 +584,14 @@ impl AppView {
         } else {
             cx.notify();
         }
+    }
+}
+
+fn column_width(channel: &ChannelModel, zone: TimeZone) -> f32 {
+    if zone == TimeZone::Local && channel.data_type == Some(DataType::Timestamp) {
+        LOCAL_TIME_COLUMN_WIDTH
+    } else {
+        COLUMN_WIDTH
     }
 }
 

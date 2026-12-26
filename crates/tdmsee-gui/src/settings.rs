@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tdms::TimeZone;
 
 pub const RECENT_LIMIT: usize = 5;
 
@@ -69,6 +70,14 @@ impl ChartStyle {
     }
 }
 
+/// How [`TimeZone`] is stored; the reader crate does not depend on serde.
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "TimeZone")]
+enum StoredTimeZone {
+    Utc,
+    Local,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -79,6 +88,9 @@ pub struct Settings {
     pub zoom_direction: ZoomDirection,
     pub chart_style: ChartStyle,
     pub inspector_shown: bool,
+    /// The zone timestamps are shown and exported in.
+    #[serde(with = "StoredTimeZone")]
+    pub time_zone: TimeZone,
 }
 
 impl Default for Settings {
@@ -91,6 +103,7 @@ impl Default for Settings {
             zoom_direction: ZoomDirection::In,
             chart_style: ChartStyle::Line,
             inspector_shown: true,
+            time_zone: TimeZone::Utc,
         }
     }
 }
@@ -173,5 +186,16 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"cursor_enabled": true, "extra": 1}"#).unwrap();
         assert!(s.cursor_enabled && s.inspector_shown);
         assert_eq!(s.chart_style, ChartStyle::Line);
+        assert_eq!(s.time_zone, TimeZone::Utc);
+    }
+
+    #[test]
+    fn time_zone_survives_relaunch() {
+        let s = Settings {
+            time_zone: TimeZone::Local,
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), s);
     }
 }

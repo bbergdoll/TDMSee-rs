@@ -6,14 +6,16 @@ use std::collections::HashMap;
 
 use crate::format::swift_double;
 use crate::model::{ChannelId, ChannelModel, ChannelWindow};
+use crate::timestamp::TimeZone;
 
 /// Serialises channels into a rectangular CSV table. Rows run to the longest
 /// window; shorter channels leave their cells empty. The index counts rows of the
 /// window from 0, as the Swift exporter did. Fields containing commas, quotes or
-/// line breaks are quoted.
+/// line breaks are quoted. Timestamps are written in `zone`.
 pub fn export<W: Borrow<ChannelWindow>>(
     channels: &[&ChannelModel],
     windows: &HashMap<ChannelId, W>,
+    zone: TimeZone,
 ) -> String {
     let mut header = vec!["Index".to_owned()];
     header.extend(channels.iter().map(|c| match &c.unit {
@@ -35,7 +37,11 @@ pub fn export<W: Borrow<ChannelWindow>>(
         row.clear();
         row.push(index.to_string());
         for channel in channels {
-            row.push(cell(windows.get(&channel.id).map(Borrow::borrow), index));
+            row.push(cell(
+                windows.get(&channel.id).map(Borrow::borrow),
+                index,
+                zone,
+            ));
         }
         lines.push(join(row.iter().map(String::as_str)));
     }
@@ -43,12 +49,12 @@ pub fn export<W: Borrow<ChannelWindow>>(
 }
 
 /// The text of one cell: the string value when the channel has text, else the number.
-pub fn cell(window: Option<&ChannelWindow>, index: usize) -> String {
+pub fn cell(window: Option<&ChannelWindow>, index: usize, zone: TimeZone) -> String {
     let Some(window) = window else {
         return String::new();
     };
-    if let Some(text) = window.strings.as_ref().and_then(|s| s.get(index)) {
-        return text.clone();
+    if let Some(text) = window.text(index, zone) {
+        return text.into_owned();
     }
     window
         .values

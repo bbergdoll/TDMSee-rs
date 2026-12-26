@@ -34,5 +34,5 @@ pub use model::{
     PALETTE_SIZE,
 };
 pub use reader::{TdmsReader, BACKGROUND_SLICE, HEAD_BUDGET};
-pub use timestamp::Timestamp;
+pub use timestamp::{TimeZone, Timestamp};
 pub use types::{DataType, Properties, PropertyValue};

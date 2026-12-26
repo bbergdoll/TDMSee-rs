@@ -61,6 +61,7 @@ impl AppView {
         };
 
         let (series, x, y) = self.chart_domains(cx);
+        self.chart.shortest_x = chart::shortest_x_extent(&series);
         self.chart.sync(identity, x, y);
         let style = self.settings.chart_style;
         let cursor_on = self.settings.cursor_enabled;
@@ -176,6 +177,7 @@ impl AppView {
                     .gap(px(5.))
                     .child(div().size(px(9.)).rounded_full().bg(s.color))
                     .child(label(s.label.clone(), theme.text))
+                    .children(s.placement.note.map(|note| label(note, theme.muted)))
             }));
 
         let pointer = match tool {

@@ -258,35 +258,6 @@ pub(crate) fn extended_to_f64(bytes: &[u8], endian: Endian) -> f64 {
     f64::from_bits(sign << 63 | exp64 << 52 | mant64)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn quad_conversion() {
-        let mut be = [0u8; 16];
-        be[0] = 0x3F;
-        be[1] = 0xFF;
-        assert_eq!(extended_to_f64(&be, Endian::Big), 1.0);
-        let mut le = be;
-        le.reverse();
-        assert_eq!(extended_to_f64(&le, Endian::Little), 1.0);
-        let mut be = [0u8; 16];
-        be[0] = 0xC0;
-        be[2] = 0x40;
-        assert_eq!(extended_to_f64(&be, Endian::Big), -2.5);
-    }
-
-    #[test]
-    fn property_display() {
-        assert_eq!(PropertyValue::F64(0.25).to_string(), "0.25");
-        assert_eq!(PropertyValue::F64(1.0).to_string(), "1.0");
-        assert_eq!(PropertyValue::Boolean(false).to_string(), "false");
-        assert_eq!(PropertyValue::String("250".into()).as_number(), Some(250.0));
-        assert_eq!(PropertyValue::Boolean(true).as_number(), None);
-    }
-}
-
 /// Named properties in order of first appearance. A later write of the same name
 /// replaces the value in place, as when a later segment updates a property.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -322,5 +293,34 @@ impl Properties {
 
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quad_conversion() {
+        let mut be = [0u8; 16];
+        be[0] = 0x3F;
+        be[1] = 0xFF;
+        assert_eq!(extended_to_f64(&be, Endian::Big), 1.0);
+        let mut le = be;
+        le.reverse();
+        assert_eq!(extended_to_f64(&le, Endian::Little), 1.0);
+        let mut be = [0u8; 16];
+        be[0] = 0xC0;
+        be[2] = 0x40;
+        assert_eq!(extended_to_f64(&be, Endian::Big), -2.5);
+    }
+
+    #[test]
+    fn property_display() {
+        assert_eq!(PropertyValue::F64(0.25).to_string(), "0.25");
+        assert_eq!(PropertyValue::F64(1.0).to_string(), "1.0");
+        assert_eq!(PropertyValue::Boolean(false).to_string(), "false");
+        assert_eq!(PropertyValue::String("250".into()).as_number(), Some(250.0));
+        assert_eq!(PropertyValue::Boolean(true).as_number(), None);
     }
 }

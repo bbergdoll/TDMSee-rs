@@ -504,15 +504,15 @@ fn trailing_garbage_and_broken_tail_keep_earlier_segments() {
 }
 
 #[test]
-fn start_time_includes_the_start_offset() {
+fn channels_carry_their_start() {
     let reader = TdmsReader::open_complete(testdata("TDMSee Test Coverage.tdms")).unwrap();
     let file = reader.file_model();
     let start = |name| {
-        channel(&file, "Waveforms", name)
-            .start_time()
-            .map(|t| t.format())
+        let c = channel(&file, "Waveforms", name);
+        (c.start_time.map(|t| t.format()), c.start_offset)
     };
-    assert_eq!(start("Sine 1 kHz").unwrap(), "2026-09-22 14:30:00.000");
-    assert_eq!(start("Square 5 Hz").unwrap(), "2026-09-22 14:30:00.250");
-    assert_eq!(start("Thermocouple"), None);
+    let time = Some("2026-09-22 14:30:00.000".to_owned());
+    assert_eq!(start("Sine 1 kHz"), (time.clone(), 0.0));
+    assert_eq!(start("Square 5 Hz"), (time, 0.25));
+    assert_eq!(start("Thermocouple"), (None, 0.0));
 }

@@ -10,7 +10,7 @@ use tdms::TimeZone;
 use crate::app::*;
 use crate::icons::{icon, Icon};
 use crate::settings::{ChartStyle, ChartTool, RowLabel, ZoomMode};
-use crate::state::{RowTimes, ViewMode, SIZE_PRESETS};
+use crate::state::{available_label, ViewMode, SIZE_PRESETS};
 use crate::theme::Theme;
 use crate::ui::{
     button, divider, enabled, icon_button, label, menu_item, menu_panel, segment, segmented,
@@ -431,10 +431,10 @@ impl AppView {
             }
             Popup::RowLabel => {
                 let channels = self.state.filtered_selected_channels();
-                let resolve = |label| RowTimes::resolve(label, &channels);
-                let shown = resolve(self.settings.row_label).map_or(RowLabel::Index, |r| r.kind());
+                let is_available = |label| available_label(label, &channels) == label;
+                let shown = available_label(self.settings.row_label, &channels);
                 for row_label in RowLabel::ALL {
-                    let available = resolve(row_label).is_some();
+                    let available = is_available(row_label);
                     panel =
                         panel.child(
                             enabled(
@@ -453,10 +453,10 @@ impl AppView {
                             }),
                         );
                 }
-                let missing = if resolve(RowLabel::ElapsedTime).is_none() {
-                    Some("Times need channels with the same sample rate.")
-                } else if resolve(RowLabel::DateTime).is_none() {
-                    Some("Dates need channels with the same start time.")
+                let missing = if !is_available(RowLabel::ElapsedTime) {
+                    Some("The channels shown have no sample rate.")
+                } else if !is_available(RowLabel::DateTime) {
+                    Some("The channels shown have no start time.")
                 } else {
                     None
                 };

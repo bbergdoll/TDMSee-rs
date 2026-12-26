@@ -109,6 +109,10 @@ TDMSee shows one part of a channel at a time. The bar along the bottom controls 
 - **Cursor** shows each channel's value under the pointer.
 - **Chart Style** draws lines, points or both.
 
+Channels line up by when they were recorded, using the start time and offset stored in
+the file. Zero is the start of the earliest channel shown. The legend marks a channel that
+can't be lined up with the others because the file has no start time or sample rate for it.
+
 </details>
 
 <details>
@@ -148,14 +152,18 @@ On macOS, use ⌘ in place of Ctrl and Option in place of Alt.
 
 Click **Index** at the top of the table's first column to show each row's time instead:
 
-- **Elapsed Time (s)** is seconds from the start of the channel, as on the graph.
+- **Elapsed Time (s)** is the same time as on the graph, with zero at the start of the
+  earliest channel shown.
 - **Date and Time** is when the sample was taken, in the time zone chosen in the toolbar.
   The file has to store a start time for this.
 
-A row is the same sample number in every channel, so the channels shown must have the same
-sample rate, and the same start time for dates. Otherwise the table goes back to the index.
-Channels with no sample rate, such as notes, are left out of this, so the time beside them
-belongs to the other channels.
+A row is the same sample number in every channel. Channels with different sample rates or
+start times took that sample at different times, so the table puts channels that match side
+by side, each group with its own time column. To see what channels did at the same moment,
+use the graph.
+
+A group whose channels have no start time shows elapsed time, and one with no sample rate
+shows the index. CSV export always writes the index.
 
 </details>
 

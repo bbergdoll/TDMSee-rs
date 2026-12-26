@@ -42,6 +42,14 @@ impl Timestamp {
         self.seconds as f64 + self.fraction as f64 * 2f64.powi(-64) - EPOCH_OFFSET as f64
     }
 
+    /// Seconds from `other` to this time, exact to well under a nanosecond for times
+    /// near each other. Subtracting two [`unix_seconds`](Self::unix_seconds) is not.
+    pub fn seconds_since(&self, other: &Self) -> f64 {
+        let seconds = i128::from(self.seconds) - i128::from(other.seconds);
+        let fraction = i128::from(self.fraction) - i128::from(other.fraction);
+        seconds as f64 + fraction as f64 * 2f64.powi(-64)
+    }
+
     /// The text shown in the table and CSV export: [`format`](Self::format) for UTC,
     /// and the same with the UTC offset appended for local time.
     pub fn format_in(&self, zone: TimeZone) -> String {
@@ -167,6 +175,16 @@ mod tests {
         // 2026-09-22 14:30:00 UTC, the generator's START.
         let secs = EPOCH_OFFSET + 1_790_087_400;
         assert_eq!(Timestamp::new(secs, 0).format(), "2026-09-22 14:30:00.000");
+    }
+
+    #[test]
+    fn differences_keep_their_precision() {
+        let earlier = Timestamp::new(3_872_932_200, u64::MAX);
+        let later = Timestamp::new(3_872_932_201, 0);
+        assert!(later.seconds_since(&earlier) < 1e-15);
+        let half = Timestamp::new(3_872_932_201, 1 << 63);
+        assert_eq!(half.seconds_since(&later), 0.5);
+        assert_eq!(later.seconds_since(&half), -0.5);
     }
 
     #[test]

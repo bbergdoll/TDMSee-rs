@@ -16,11 +16,12 @@ use gpui::{
 use tdms::{ChannelId, ChannelWindow};
 
 use crate::settings::{ChartStyle, ZoomMode};
+use crate::state::Placement;
 use crate::theme::{with_alpha, Theme};
 
 /// Share of the data's y-range left clear above and below it in the default view.
 const Y_HEADROOM: f64 = 0.05;
-/// Smallest window, as a share of the full extent.
+/// Smallest window, as a share of the full extent (along x, of the shortest channel).
 const MIN_ZOOM: f64 = 0.005;
 /// Scroll events closer together than this are one undo step.
 const SCROLL_UNDO_GAP: Duration = Duration::from_millis(500);
@@ -45,6 +46,7 @@ pub struct Series {
     pub label: String,
     pub color: Hsla,
     pub data: Arc<ChannelWindow>,
+    pub placement: Placement,
 }
 
 impl Series {
@@ -57,7 +59,9 @@ impl Series {
 
     fn x(&self, i: usize) -> f64 {
         match &self.data.times {
-            Some(times) if times.len() == self.data.values.len() => times[i],
+            Some(times) if times.len() == self.data.values.len() => {
+                self.placement.offset + times[i]
+            }
             _ => i as f64,
         }
     }
@@ -110,6 +114,17 @@ pub fn full_x_domain(series: &[Series]) -> Option<Domain> {
         max = max.max(s.x(n - 1));
     }
     (min.is_finite() && max.is_finite() && max > min).then_some(Domain { min, max })
+}
+
+/// Length of the shortest channel that has one. Channels recorded far apart make the
+/// full extent mostly gap, so how far to zoom in goes by this instead.
+pub fn shortest_x_extent(series: &[Series]) -> Option<f64> {
+    series
+        .iter()
+        .filter(|s| !s.data.values.is_empty())
+        .map(|s| s.x(s.data.values.len() - 1) - s.x(0))
+        .filter(|length| *length > 0.0)
+        .min_by(f64::total_cmp)
 }
 
 /// Full y extent with headroom, so peaks are not flattened against the edges.
@@ -194,6 +209,10 @@ pub struct ChartState {
     pub pan_start: Option<PanStart>,
     /// Where the plot area was last drawn, for converting pointer positions.
     pub plot_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Extent of the shortest plotted channel (see [`shortest_x_extent`]).
+    pub shortest_x: Option<f64>,
+    /// The data's extent at the last [`Self::sync`].
+    synced: (Option<Domain>, Option<Domain>),
     /// The plotted channels the viewport was set up for.
     pub identity: Vec<ChannelId>,
     /// Views to go back to with Undo Zoom, oldest first, and forward to with Redo.
@@ -205,8 +224,10 @@ pub struct ChartState {
 
 impl ChartState {
     /// Resets the viewport when the set of plotted channels changes, and keeps it
-    /// inside the data when the data changes.
+    /// inside the data when the data changes. A view of everything still shows
+    /// everything as more channels finish loading.
     pub fn sync(&mut self, identity: Vec<ChannelId>, x: Option<Domain>, y: Option<Domain>) {
+        let (last_x, last_y) = std::mem::replace(&mut self.synced, (x, y));
         if identity != self.identity {
             self.identity = identity;
             self.reset(x, y);
@@ -221,6 +242,12 @@ impl ChartState {
             self.scroll_x = 0.0;
             return;
         };
+        if last_x.is_some_and(|last| self.visible_x(last) == last) {
+            self.visible_x_length = None;
+        }
+        if last_y.is_some() && self.visible_y == last_y {
+            self.visible_y = None;
+        }
         match self.visible_x_length {
             None => {
                 self.visible_x_length = Some(x.length());
@@ -358,6 +385,11 @@ impl ChartState {
         normalized(v.min, v.max, y)
     }
 
+    /// `share` of the shortest channel, the least that zooming along x can show.
+    fn least_x_length(&self, x: Domain, share: f64) -> f64 {
+        self.shortest_x.unwrap_or(x.length()).min(x.length()) * share
+    }
+
     fn clamp_scroll_x(&mut self, x: Domain) {
         let length = self.visible_x_length.unwrap_or(x.length());
         let max_start = x.min.max(x.max - length);
@@ -383,11 +415,12 @@ impl ChartState {
         self.visible_y = Some(normalized(lo.max(y.min), hi.min(y.max), y));
     }
 
-    /// Halves the visible x window around its centre (down to 1% of the extent).
+    /// Halves the visible x window around its centre (down to 1% of the shortest
+    /// channel).
     pub fn zoom_in(&mut self, x: Domain) {
         let current = self.visible_x_length.unwrap_or(x.length());
         let center = self.scroll_x + current * 0.5;
-        let length = (current * 0.5).max(x.length() * 0.01);
+        let length = (current * 0.5).max(self.least_x_length(x, 0.01));
         self.visible_x_length = Some(length);
         self.scroll_x = center - length * 0.5;
         self.clamp_scroll_x(x);
@@ -425,7 +458,11 @@ impl ChartState {
             return;
         };
         let (lo, hi) = (ax.min(bx), ax.max(bx));
-        self.visible_x_length = Some((hi - lo).max(x.length() * MIN_ZOOM).min(x.length()));
+        self.visible_x_length = Some(
+            (hi - lo)
+                .max(self.least_x_length(x, MIN_ZOOM))
+                .min(x.length()),
+        );
         self.scroll_x = lo;
         self.clamp_scroll_x(x);
         if mode == ZoomMode::XAndY {
@@ -459,7 +496,7 @@ impl ChartState {
         }
         let vx = self.visible_x(x);
         let anchor_x = vx.min + fx * vx.length();
-        let length = (vx.length() / factor).clamp(x.length() * MIN_ZOOM, x.length());
+        let length = (vx.length() / factor).clamp(self.least_x_length(x, MIN_ZOOM), x.length());
         self.visible_x_length = Some(length);
         self.scroll_x = anchor_x - fx * length;
         self.clamp_scroll_x(x);
@@ -819,7 +856,47 @@ mod tests {
                 times,
                 ..Default::default()
             }),
+            placement: Placement::default(),
         }
+    }
+
+    #[test]
+    fn placement_moves_a_channel_along_x() {
+        let first = series(vec![0.0, 1.0], Some(vec![0.0, 10.0]));
+        let mut late = series(vec![0.0, 10.0, 20.0], Some(vec![0.0, 0.5, 1.0]));
+        late.placement.offset = 86_400.0;
+        assert_eq!(late.y_at(0.25), None, "not recording yet");
+        assert_eq!(late.y_at(86_400.25), Some(5.0));
+
+        let both = [first, late];
+        let x = full_x_domain(&both).unwrap();
+        assert_eq!((x.min, x.max), (0.0, 86_401.0));
+        // A day apart, and still able to zoom in to the one-second channel.
+        let mut c = ChartState {
+            shortest_x: shortest_x_extent(&both),
+            ..Default::default()
+        };
+        c.sync(vec![1, 2], Some(x), None);
+        for _ in 0..40 {
+            c.zoom_in(x);
+        }
+        assert_eq!(c.visible_x_length, Some(0.01));
+    }
+
+    #[test]
+    fn a_full_view_grows_as_channels_load() {
+        let x = |max| Some(Domain { min: 0.0, max });
+        let y = |max| Some(Domain { min: -1.0, max });
+        let mut c = ChartState::default();
+        c.sync(vec![1, 2], x(10.0), y(1.0));
+        c.sync(vec![1, 2], x(50.0), y(4.0));
+        assert_eq!(c.visible_x(x(50.0).unwrap()), x(50.0).unwrap());
+        assert_eq!(c.visible_y, y(4.0));
+        // A view someone has zoomed stays put.
+        c.zoom_in(x(50.0).unwrap());
+        let zoomed = c.visible_x(x(50.0).unwrap());
+        c.sync(vec![1, 2], x(80.0), y(4.0));
+        assert_eq!(c.visible_x(x(80.0).unwrap()), zoomed);
     }
 
     #[test]

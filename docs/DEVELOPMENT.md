@@ -303,7 +303,7 @@ indexes, all numeric types plus booleans, strings, timestamps, extended-precisio
 complex values (plotted by their real part), short final chunks left by an interrupted
 writer, and DAQmx format-changing and digital-line scalers with linear scaling.
 
-Not applied: NI scaling properties on regular (non-DAQmx) channels. Raw stored values
+Not applied: scaling properties on regular (non-DAQmx) channels. Raw stored values
 are shown.
 
 ```rust

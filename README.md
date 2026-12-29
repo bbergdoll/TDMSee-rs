@@ -36,7 +36,7 @@ Browse, plot and export your measurements without LabVIEW or DIAdem, on Windows,
     <td align="center" width="25%"><h3>2 ms</h3>to open a 1.9 GB log<br>and list its channels</td>
     <td align="center" width="25%"><h3>0.6 ms</h3>to read 100,000 samples<br><sub>at the start or the end</sub></td>
     <td align="center" width="25%"><h3>3</h3>platforms, one app<br><sub>Windows, macOS, Linux</sub></td>
-    <td align="center" width="25%"><h3>0</h3>NI software needed<br><sub>free and open source</sub></td>
+    <td align="center" width="25%"><h3>0</h3>extra software needed<br><sub>free and open source</sub></td>
   </tr>
 </table>
 
@@ -188,9 +188,9 @@ unless you give `--start` and `--points`, or `--all` for everything. Run
 ## FAQ
 
 <details>
-<summary><b>Does it change my data or apply NI scaling?</b></summary>
+<summary><b>Does it change my data or apply scaling?</b></summary>
 
-TDMSee only reads files; it never writes to them. Scaling stored in the file's NI
+TDMSee only reads files; it never writes to them. Scaling stored in the file's
 properties is applied to raw DAQmx data. Other channels show the values as stored.
 
 </details>

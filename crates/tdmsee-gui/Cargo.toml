@@ -1,6 +1,6 @@
 [package]
 name = "tdmsee-gui"
-description = "TDMSee desktop viewer for NI TDMS files, built with GPUI"
+description = "TDMSee desktop viewer for TDMS files, built with GPUI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

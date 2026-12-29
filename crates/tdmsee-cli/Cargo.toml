@@ -1,6 +1,6 @@
 [package]
 name = "tdmsee-cli"
-description = "Command line interface for inspecting and exporting NI TDMS files"
+description = "Command line interface for inspecting and exporting TDMS files"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

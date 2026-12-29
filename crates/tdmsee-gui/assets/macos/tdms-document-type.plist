@@ -19,7 +19,7 @@
       <key>UTTypeIdentifier</key>
       <string>com.ni.tdms</string>
       <key>UTTypeDescription</key>
-      <string>NI TDMS File</string>
+      <string>TDMS File</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.data</string>

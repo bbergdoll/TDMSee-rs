@@ -1,4 +1,4 @@
-//! Reader for National Instruments TDMS files, shared by the TDMSee desktop app and
+//! Reader for TDMS files, shared by the TDMSee desktop app and
 //! command line tool.
 //!
 //! Reading is split into two passes so that opening a file never touches raw data:
@@ -34,5 +34,5 @@ pub use model::{
     PALETTE_SIZE,
 };
 pub use reader::{TdmsReader, BACKGROUND_SLICE, HEAD_BUDGET};
-pub use timestamp::{TimeZone, Timestamp};
+pub use timestamp::Timestamp;
 pub use types::{DataType, Properties, PropertyValue};

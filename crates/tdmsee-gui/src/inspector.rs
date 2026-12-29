@@ -11,7 +11,6 @@ use crate::ui::{detail_row, divider, label};
 
 impl AppView {
     pub fn render_inspector(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let zone = self.settings.time_zone;
         let mut body = div().flex().flex_col().gap(px(10.)).p(px(12.));
         match self.file() {
             None => {
@@ -42,10 +41,11 @@ impl AppView {
                         ),
                     );
                     if open {
-                        body =
-                            body.children(file.properties.iter().map(|p| {
-                                detail_row(p.name.clone(), p.text(zone).into_owned(), theme)
-                            }));
+                        body = body.children(
+                            file.properties
+                                .iter()
+                                .map(|p| detail_row(p.name.clone(), p.value.clone(), theme)),
+                        );
                     }
                     body = body.child(divider(theme));
                 }
@@ -112,9 +112,9 @@ impl AppView {
                         }
                         if !c.properties.is_empty() {
                             block = block.child(divider(theme).my(px(2.))).children(
-                                c.properties.iter().map(|p| {
-                                    detail_row(p.name.clone(), p.text(zone).into_owned(), theme)
-                                }),
+                                c.properties
+                                    .iter()
+                                    .map(|p| detail_row(p.name.clone(), p.value.clone(), theme)),
                             );
                         }
                         body = body.child(block);

@@ -76,6 +76,8 @@ pub struct TextInput {
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
     pub right_aligned: bool,
+    /// Leaves out the border and background, for a field drawn inside another control.
+    pub frameless: bool,
     _blur: Subscription,
 }
 
@@ -100,6 +102,7 @@ impl TextInput {
             last_bounds: None,
             is_selecting: false,
             right_aligned: false,
+            frameless: false,
             _blur: blur,
         }
     }
@@ -655,11 +658,13 @@ impl Render for TextInput {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .w_full()
             .h(px(24.))
-            .px(px(6.))
-            .rounded(px(5.))
-            .border_1()
-            .border_color(if focused { theme.accent } else { theme.border })
-            .bg(theme.input)
+            .when(!self.frameless, |el| {
+                el.px(px(6.))
+                    .rounded(px(5.))
+                    .border_1()
+                    .border_color(if focused { theme.accent } else { theme.border })
+                    .bg(theme.input)
+            })
             .text_size(px(13.))
             .line_height(px(18.))
             .overflow_hidden()

@@ -20,7 +20,7 @@ use gpui::{
 };
 
 use crate::app::{AppView, Popup, ZoomAction};
-use crate::chart::{self, Frame};
+use crate::chart::{self, Domain, Frame};
 use crate::icons::{icon, Icon};
 use crate::settings::{ChartTool, ZoomDirection};
 use crate::theme::Theme;
@@ -304,11 +304,19 @@ impl AppView {
         } else if pressed && self.chart.drag_start.is_some() {
             self.chart.drag_current = Some(event.position);
             cx.notify();
-        } else if self.settings.cursor_enabled && self.inside_plot(event.position) {
-            // The cursor readout follows the pointer across the plot.
-            self.chart.cursor_x = self.chart.value_at(event.position, x, y).map(|v| v.0);
+        } else if self.move_cursor(event.position, x, y) {
             cx.notify();
         }
+    }
+
+    /// Puts the cursor readout, when it is on, under a pointer inside the plot.
+    /// Returns whether it did.
+    fn move_cursor(&mut self, pointer: gpui::Point<gpui::Pixels>, x: Domain, y: Domain) -> bool {
+        let follows = self.settings.cursor_enabled && self.inside_plot(pointer);
+        if follows {
+            self.chart.cursor_x = self.chart.value_at(pointer, x, y).map(|v| v.0);
+        }
+        follows
     }
 
     fn plot_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -386,6 +394,8 @@ impl AppView {
             self.chart.scroll_by(fraction, x);
         }
         self.chart.record_scroll_undo(before, Instant::now());
+        // The data moved under a still pointer, so the cursor has to catch up.
+        self.move_cursor(event.position, x, y);
         cx.notify();
     }
 }

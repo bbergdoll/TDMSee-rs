@@ -5,7 +5,6 @@ use gpui::{
     Render, Window,
 };
 use tdms::format::byte_count;
-use tdms::TimeZone;
 
 use crate::app::*;
 use crate::icons::{icon, Icon};
@@ -102,14 +101,6 @@ impl Render for AppView {
                 }),
             )
             .on_action(
-                cx.listener(|this, _: &TimeZoneUtc, _, cx| this.set_time_zone(TimeZone::Utc, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &TimeZoneLocal, _, cx| {
-                    this.set_time_zone(TimeZone::Local, cx)
-                }),
-            )
-            .on_action(
                 cx.listener(|this, _: &RowLabelIndex, _, cx| {
                     this.set_row_label(RowLabel::Index, cx)
                 }),
@@ -160,7 +151,7 @@ impl Render for AppView {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .child(self.render_sidebar(&theme, cx))
+                    .child(self.render_sidebar(&theme, window, cx))
                     .child(div().w(px(1.)).h_full().bg(theme.border))
                     .child(self.render_detail(&theme, window, cx))
                     .when(self.settings.inspector_shown, |el| {
@@ -219,20 +210,6 @@ impl AppView {
             .child(div().flex_1())
             .when(has_file, |el| {
                 el.child(
-                    button("time-zone", theme)
-                        .child(self.settings.time_zone.label())
-                        .child(icon(Icon::ChevronDown, theme.muted, 10.))
-                        .tooltip(|_, cx| {
-                            cx.new(|_| {
-                                crate::ui_tooltip::Tooltip("Time zone for timestamps".into())
-                            })
-                            .into()
-                        })
-                        .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
-                            this.toggle_popup(Popup::TimeZone, event.position(), cx)
-                        })),
-                )
-                .child(
                     segmented(theme)
                         .child(
                             segment("table", view_mode == ViewMode::Table, theme)
@@ -259,9 +236,6 @@ impl AppView {
                     .when(self.settings.inspector_shown, |el| el.bg(theme.control))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_inspector(cx))),
             )
-            .when(has_file, |el| {
-                el.child(div().w(px(260.)).child(self.filter_input.clone()))
-            })
             .when(!cfg!(target_os = "macos"), |el| {
                 // The menu bar is native only on macOS; elsewhere About lives here.
                 el.child(
@@ -413,19 +387,6 @@ impl AppView {
                             theme,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| this.set_zoom_mode(mode, cx))),
-                    );
-                }
-            }
-            Popup::TimeZone => {
-                for zone in TimeZone::ALL {
-                    panel = panel.child(
-                        menu_item(
-                            zone.label(),
-                            zone.label(),
-                            self.settings.time_zone == zone,
-                            theme,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| this.set_time_zone(zone, cx))),
                     );
                 }
             }

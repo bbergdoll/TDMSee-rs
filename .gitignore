@@ -4,7 +4,7 @@ debug/
 **/*.rs.bk
 *.pdb
 
-# TDMS index sidecars written by NI software next to data files
+# TDMS index sidecars written by LabVIEW next to data files
 *.tdms_index
 
 # Editors and OS clutter

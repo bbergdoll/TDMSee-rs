@@ -1,6 +1,6 @@
 [package]
 name = "tdmsee-gui"
-description = "TDMSee desktop viewer for NI TDMS files, built with GPUI"
+description = "TDMSee desktop viewer for TDMS files, built with GPUI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -39,7 +39,7 @@ name = "TDMSee"
 identifier = "io.github.bbergdoll.tdmsee"
 icon = ["assets/icons/icon_32.png", "assets/icons/icon_128.png", "assets/icons/icon_256.png", "assets/icons/icon_512.png", "assets/icons/icon_512@2x.png"]
 category = "public.app-category.developer-tools"
-short_description = "Viewer for National Instruments TDMS files"
+short_description = "Viewer for TDMS files"
 
 [package.metadata.bundle.osx]
 minimum_system_version = "11.0"
@@ -55,7 +55,7 @@ exec_args = "%f"
 # cargo-bundle cannot do this: its RPM output is not implemented.
 [package.metadata.generate-rpm]
 name = "tdmsee"
-summary = "Viewer and command line tool for National Instruments TDMS files"
+summary = "Viewer and command line tool for TDMS files"
 assets = [
     { source = "target/release/tdmsee-gui", dest = "/usr/bin/tdmsee-gui", mode = "755" },
     { source = "target/release/tdmsee", dest = "/usr/bin/tdmsee", mode = "755" },

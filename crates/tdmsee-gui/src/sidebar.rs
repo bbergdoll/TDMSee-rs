@@ -1,13 +1,16 @@
 //! The Channels sidebar: groups as they are in the file, click a channel to add
 //! it to the view and again to remove it.
 
-use gpui::{div, prelude::*, px, uniform_list, Context, IntoElement};
+use gpui::{
+    div, prelude::*, px, uniform_list, Context, Focusable, IntoElement, MouseButton, Window,
+};
 
 use crate::app::AppView;
 use crate::icons::{icon, Icon};
 use crate::scrollbar::{scrollbar, Axis, GUTTER};
 use crate::theme::Theme;
 use crate::ui::{button, divider, label};
+use crate::ui_tooltip::Tooltip;
 
 const ROW_HEIGHT: f32 = 38.;
 
@@ -44,7 +47,12 @@ impl AppView {
         rows
     }
 
-    pub fn render_sidebar(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn render_sidebar(
+        &mut self,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let mut panel = div()
             .flex()
             .flex_col()
@@ -77,7 +85,7 @@ impl AppView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(5.))
+                    .gap(px(7.))
                     .px(px(12.))
                     .pt(px(8.))
                     .pb(px(8.))
@@ -88,6 +96,7 @@ impl AppView {
                             .text_color(theme.muted)
                             .child("Channels"),
                     )
+                    .child(self.render_filter(theme, window, cx))
                     .child(
                         div()
                             .flex()
@@ -163,6 +172,62 @@ impl AppView {
                 .py(px(6.))
                 .child(label(self.state.selection_count_text(), theme.muted)),
         )
+    }
+
+    /// The channel filter. It sits with the list it narrows, outside the scrolling
+    /// part, so it is always on screen.
+    fn render_filter(
+        &self,
+        theme: &Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let focused = self.filter_input.focus_handle(cx).is_focused(window);
+        div()
+            .id("filter")
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .h(px(26.))
+            .px(px(8.))
+            .rounded_full()
+            .border_1()
+            .border_color(if focused { theme.accent } else { theme.border })
+            .bg(theme.input)
+            // The icons are part of the field: clicking them keeps typing in it.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    window.focus(&this.filter_input.focus_handle(cx), cx);
+                    window.prevent_default();
+                }),
+            )
+            .tooltip(|_, cx| {
+                cx.new(|_| {
+                    Tooltip(
+                        "Show only matching channels. * stands for any text and ? for any one character."
+                            .into(),
+                    )
+                })
+                .into()
+            })
+            .child(icon(Icon::Search, theme.muted, 13.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(self.filter_input.clone()),
+            )
+            .when(!self.state.search_text.is_empty(), |el| {
+                el.child(
+                    div()
+                        .id("clear-filter")
+                        .flex_none()
+                        .cursor_pointer()
+                        .child(icon(Icon::Clear, theme.muted, 14.))
+                        .on_click(cx.listener(|this, _, _, cx| this.clear_filter(cx))),
+                )
+            })
     }
 
     fn render_sidebar_row(

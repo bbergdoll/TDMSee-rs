@@ -303,7 +303,7 @@ indexes, all numeric types plus booleans, strings, timestamps, extended-precisio
 complex values (plotted by their real part), short final chunks left by an interrupted
 writer, and DAQmx format-changing and digital-line scalers with linear scaling.
 
-Not applied: NI scaling properties on regular (non-DAQmx) channels. Raw stored values
+Not applied: scaling properties on regular (non-DAQmx) channels. Raw stored values
 are shown.
 
 ```rust
@@ -356,8 +356,6 @@ The Rust version keeps the Swift app's features and behaviour, with these differ
 - The graph places each channel by its `wf_start_time` and `wf_start_offset` instead of
   starting them all at zero.
 - The table shows timestamps as formatted text, as the Swift README described.
-- Timestamps can be shown in local time. The reader keeps them as `Timestamp` values and
-  they are formatted when displayed, so changing the zone reads nothing again.
 - CSV fields that contain commas, quotes or line breaks are quoted.
 - Extended-precision values are converted rather than shown as 0.
 - The graph has Zoom and Pan tools in place of drag-to-zoom plus scroll-to-pan, and

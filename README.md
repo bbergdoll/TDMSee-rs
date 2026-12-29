@@ -2,7 +2,7 @@
 
 <h1 align="center">TDMSee</h1>
 
-<p align="center"><b>A fast, free viewer for National Instruments TDMS files.</b><br>
+<p align="center"><b>A fast, free viewer for TDMS files.</b><br>
 Browse, plot and export your measurements without LabVIEW or DIAdem, on Windows, macOS and Linux.</p>
 
 <p align="center">
@@ -36,7 +36,7 @@ Browse, plot and export your measurements without LabVIEW or DIAdem, on Windows,
     <td align="center" width="25%"><h3>2 ms</h3>to open a 1.9 GB log<br>and list its channels</td>
     <td align="center" width="25%"><h3>0.6 ms</h3>to read 100,000 samples<br><sub>at the start or the end</sub></td>
     <td align="center" width="25%"><h3>3</h3>platforms, one app<br><sub>Windows, macOS, Linux</sub></td>
-    <td align="center" width="25%"><h3>0</h3>NI software needed<br><sub>free and open source</sub></td>
+    <td align="center" width="25%"><h3>0</h3>extra software needed<br><sub>free and open source</sub></td>
   </tr>
 </table>
 
@@ -78,7 +78,7 @@ Browse, plot and export your measurements without LabVIEW or DIAdem, on Windows,
 1. **Open a file.** Click **Open**, or drop a `.tdms` file on the window. **Recent**
    lists the last five files.
 2. **Pick channels.** Click channels in the sidebar to add or remove them. To narrow the
-   list, type in the channel filter: `*` stands for any text and `?` for any one
+   list, type in the filter at the top of it: `*` stands for any text and `?` for any one
    character, so `CAN*` finds names starting with CAN.
 3. **Choose Table or Graph.**
 4. **Export.** **Export CSV** saves the selected channels, over the range being shown.
@@ -106,7 +106,7 @@ TDMSee shows one part of a channel at a time. The bar along the bottom controls 
 - **Pan tool:** drag to move around, or scroll to move sideways.
 - **Zoom Axes** sets whether zooming changes both axes or only the x-axis.
 - **Undo Zoom** (↶) goes back a step, and **Reset** shows everything again.
-- **Cursor** shows each channel's value under the pointer.
+- **Cursor** shows each channel's value under the pointer. It works alongside either tool.
 - **Chart Style** draws lines, points or both.
 
 Channels line up by when they were recorded, using the start time and offset stored in
@@ -154,7 +154,7 @@ Click **Index** at the top of the table's first column to show each row's time i
 
 - **Elapsed Time (s)** is the same time as on the graph, with zero at the start of the
   earliest channel shown.
-- **Date and Time** is when the sample was taken, in the time zone chosen in the toolbar.
+- **Date and Time** is when the sample was taken, in UTC.
   The file has to store a start time for this.
 
 A row is the same sample number in every channel. Channels with different sample rates or
@@ -188,9 +188,9 @@ unless you give `--start` and `--points`, or `--all` for everything. Run
 ## FAQ
 
 <details>
-<summary><b>Does it change my data or apply NI scaling?</b></summary>
+<summary><b>Does it change my data or apply scaling?</b></summary>
 
-TDMSee only reads files; it never writes to them. Scaling stored in the file's NI
+TDMSee only reads files; it never writes to them. Scaling stored in the file's
 properties is applied to raw DAQmx data. Other channels show the values as stored.
 
 </details>
@@ -198,10 +198,8 @@ properties is applied to raw DAQmx data. Other channels show the values as store
 <details>
 <summary><b>What time zone are timestamps in?</b></summary>
 
-UTC by default, shown as `yyyy-MM-dd HH:mm:ss.SSS`. To see them in your computer's time
-zone, choose **Local Time** from the time zone menu in the toolbar. Local times end in
-their UTC offset, such as `-05:00`. The choice also applies to CSV export, and `tdmsee`
-does the same with `--local-time`.
+UTC, shown as `yyyy-MM-dd HH:mm:ss.SSS` in the table, the inspector, CSV export and
+`tdmsee`.
 
 TDMS files store times in UTC and don't record the time zone they were made in, so
 TDMSee can't show that one.

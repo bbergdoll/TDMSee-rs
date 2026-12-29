@@ -52,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let has_text = window.strings.is_some() || window.timestamps.is_some();
         let strings = has_text.then(|| {
             (0..window.len())
-                .filter_map(|i| window.text(i, tdms::TimeZone::Utc))
+                .filter_map(|i| window.text(i))
                 .map(|t| json_string(&t))
                 .collect::<Vec<_>>()
                 .join(",")

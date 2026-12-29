@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use tdms::format::{grouped, percent};
-use tdms::{ChannelId, ChannelModel, ChannelWindow, FileModel, Statistics, TimeZone, Timestamp};
+use tdms::{ChannelId, ChannelModel, ChannelWindow, FileModel, Statistics, Timestamp};
 
 use crate::settings::RowLabel;
 
@@ -45,15 +45,15 @@ impl RowTimes {
         }
     }
 
-    pub fn text(&self, sample: usize, zone: TimeZone) -> String {
+    pub fn text(&self, sample: usize) -> String {
         match *self {
             Self::Index => sample.to_string(),
             Self::Elapsed { interval, offset } => {
                 format!("{:.6}", offset + sample as f64 * interval)
             }
-            Self::DateTime { interval, start } => start
-                .plus_seconds(sample as f64 * interval)
-                .format_micros_in(zone),
+            Self::DateTime { interval, start } => {
+                start.plus_seconds(sample as f64 * interval).format_micros()
+            }
         }
     }
 }
@@ -713,7 +713,7 @@ mod tests {
         let members = |groups: &[ColumnGroup]| -> Vec<Vec<usize>> {
             groups.iter().map(|g| g.channels.clone()).collect()
         };
-        let first = |g: &ColumnGroup| g.times.text(0, TimeZone::Utc);
+        let first = |g: &ColumnGroup| g.times.text(0);
         let (elapsed, date) = (RowLabel::ElapsedTime, RowLabel::DateTime);
 
         // No rates: every kind falls back to one group by index.
@@ -729,8 +729,8 @@ mod tests {
         c[2].sample_rate = Some(1000.0 * (1.0 + 1e-15));
         let groups = group(elapsed, &c);
         assert_eq!(members(&groups), [vec![0, 2], vec![1]]);
-        assert_eq!(groups[0].times.text(100_003, TimeZone::Utc), "100.003000");
-        assert_eq!(groups[1].times.text(3, TimeZone::Utc), "0.006000");
+        assert_eq!(groups[0].times.text(100_003), "100.003000");
+        assert_eq!(groups[1].times.text(3), "0.006000");
         // Dates need a start time.
         assert_eq!(group(date, &c), groups);
         assert_eq!(members(&group(RowLabel::Index, &c)), [[0, 1, 2]]);

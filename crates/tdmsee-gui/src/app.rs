@@ -14,7 +14,7 @@ use gpui::{
     actions, App, AppContext, Context, Entity, FocusHandle, Focusable, Menu, MenuItem,
     PathPromptOptions, Pixels, Point, Subscription, Task, UniformListScrollHandle, Window,
 };
-use tdms::{ChannelId, ChannelModel, FileModel, TdmsReader, TimeZone, BACKGROUND_SLICE};
+use tdms::{ChannelId, ChannelModel, FileModel, TdmsReader, BACKGROUND_SLICE};
 
 use crate::chart::{self, ChartState, Series};
 use crate::settings::{ChartStyle, ChartTool, RowLabel, Settings, ZoomDirection, ZoomMode};
@@ -50,8 +50,6 @@ actions!(
         ZoomModeXAndY,
         ZoomTool,
         PanTool,
-        TimeZoneUtc,
-        TimeZoneLocal,
         RowLabelIndex,
         RowLabelElapsedTime,
         RowLabelDateTime,
@@ -105,7 +103,6 @@ pub enum Popup {
     SizePresets,
     ChartStyle,
     ZoomMode,
-    TimeZone,
     RowLabel,
     Recent,
     TabMenu(u64),
@@ -168,7 +165,11 @@ impl Focusable for AppView {
 
 impl AppView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let filter_input = cx.new(|cx| TextInput::new("Channel Filter (e.g. CAN*)", window, cx));
+        let filter_input = cx.new(|cx| {
+            let mut input = TextInput::new("Filter (e.g. CAN*)", window, cx);
+            input.frameless = true;
+            input
+        });
         let start_input = cx.new(|cx| {
             let mut input = TextInput::new("0", window, cx);
             input.right_aligned = true;
@@ -308,6 +309,14 @@ impl AppView {
         cx.notify();
     }
 
+    /// Empties the channel filter, showing every channel again.
+    pub fn clear_filter(&mut self, cx: &mut Context<Self>) {
+        self.state.search_text.clear();
+        self.filter_input
+            .update(cx, |input, cx| input.set_text("", cx));
+        cx.notify();
+    }
+
     /// Opens a file: indexes its head, shows the channel list, then finishes the
     /// index in the background.
     pub fn open_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -323,8 +332,7 @@ impl AppView {
         self.state.begin_open();
         self.chart = ChartState::default();
         self.collapsed_groups.clear();
-        self.filter_input
-            .update(cx, |input, cx| input.set_text("", cx));
+        self.clear_filter(cx);
         self.sync_window_fields(cx);
         self.load_task = None;
         self.index_task = None;
@@ -713,13 +721,6 @@ impl AppView {
         cx.notify();
     }
 
-    pub fn set_time_zone(&mut self, zone: TimeZone, cx: &mut Context<Self>) {
-        self.settings.time_zone = zone;
-        self.settings.save();
-        self.popup = None;
-        cx.notify();
-    }
-
     pub fn set_row_label(&mut self, label: RowLabel, cx: &mut Context<Self>) {
         self.settings.row_label = label;
         self.settings.save();
@@ -748,8 +749,7 @@ impl AppView {
     pub fn export_csv(&mut self, cx: &mut Context<Self>) {
         let Some(file) = &self.state.file else { return };
         let channels: Vec<&ChannelModel> = self.state.selected_channels();
-        let text =
-            tdms::csv::export(&channels, &self.state.channel_data, self.settings.time_zone) + "\n";
+        let text = tdms::csv::export(&channels, &self.state.channel_data) + "\n";
         let directory = file
             .path
             .parent()
@@ -902,14 +902,6 @@ pub fn update_menus(settings: &Settings, cx: &mut App) {
                         MenuItem::action(RowLabel::Index.label(), RowLabelIndex),
                         MenuItem::action(RowLabel::ElapsedTime.label(), RowLabelElapsedTime),
                         MenuItem::action(RowLabel::DateTime.label(), RowLabelDateTime),
-                    ],
-                }),
-                MenuItem::submenu(Menu {
-                    name: "Time Zone".into(),
-                    disabled: false,
-                    items: vec![
-                        MenuItem::action(TimeZone::Utc.label(), TimeZoneUtc),
-                        MenuItem::action(TimeZone::Local.label(), TimeZoneLocal),
                     ],
                 }),
                 MenuItem::action("Show/Hide Inspector", ToggleInspector),

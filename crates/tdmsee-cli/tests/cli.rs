@@ -109,7 +109,7 @@ fn invalid_file_reports_recovery_suggestion() {
 }
 
 #[test]
-fn local_time_uses_the_system_zone() {
+fn timestamps_are_in_utc_whatever_the_system_zone() {
     let run = |args: &[&str]| {
         let out = Command::cargo_bin("tdmsee")
             .unwrap()
@@ -127,11 +127,7 @@ fn local_time_uses_the_system_zone() {
         "Index\tEvent Time\n0\t2026-09-22 14:30:00.000\n"
     );
     assert_eq!(
-        run(&["read", "--local-time"]),
-        "Index\tEvent Time\n0\t2026-09-22 10:30:00.000-04:00\n"
-    );
-    assert_eq!(
-        run(&["--local-time", "export", "-o", "-"]),
-        "Index,Event Time\n0,2026-09-22 10:30:00.000-04:00\n"
+        run(&["export", "-o", "-"]),
+        "Index,Event Time\n0,2026-09-22 14:30:00.000\n"
     );
 }

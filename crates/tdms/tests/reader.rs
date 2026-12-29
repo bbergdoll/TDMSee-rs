@@ -65,9 +65,7 @@ fn coverage_file_structure() {
         ]
     );
     assert_eq!(file.properties[2].value, "2026-09-22 14:30:00.000");
-    assert!(file.properties[2].timestamp.is_some());
     assert_eq!(file.properties[1].value, "true");
-    assert_eq!(file.properties[1].text(tdms::TimeZone::Local), "true");
 
     let numeric = &file.groups[0];
     let prop = |name: &str| {
@@ -166,10 +164,10 @@ fn coverage_file_values() {
         &mut reader,
         channel(&file, "Strings, Booleans & Timestamps", "Event Time"),
     );
-    let text = |i| events.text(i, tdms::TimeZone::Utc).unwrap();
+    let text = |i| events.text(i).unwrap();
     assert_eq!(text(0), "2026-09-22 14:30:00.000");
     assert_eq!(text(3), "2026-09-22 14:33:00.750");
-    assert_eq!(events.text(20, tdms::TimeZone::Utc), None);
+    assert_eq!(events.text(20), None);
     assert!((events.values[1] - events.values[0] - 60.25).abs() < 1e-6);
 
     let pass = read_all(

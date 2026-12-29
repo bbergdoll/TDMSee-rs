@@ -13,7 +13,6 @@ rust-version = "1.100"
 [workspace.dependencies]
 tdms = { path = "crates/tdms", package = "tdmsee-core" }
 memmap2 = "0.9"
-jiff = "0.2"
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

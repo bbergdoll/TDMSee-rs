@@ -15,6 +15,9 @@ pub enum Icon {
     JumpEnd,
     Plus,
     Close,
+    /// A filled circle with a cross: clears a field.
+    Clear,
+    Search,
     Folder,
     Export,
     Sidebar,
@@ -124,6 +127,21 @@ fn paint(kind: Icon, color: Hsla, b: Bounds<Pixels>, window: &mut gpui::Window) 
         Icon::Close => {
             stroke(window, &[(0.25, 0.25), (0.75, 0.75)], false);
             stroke(window, &[(0.75, 0.25), (0.25, 0.75)], false);
+        }
+        Icon::Clear => {
+            circle(window, 0.5, 0.5, 0.45, true);
+            for (from, to) in [((0.34, 0.34), (0.66, 0.66)), ((0.66, 0.34), (0.34, 0.66))] {
+                let mut builder = PathBuilder::stroke(w);
+                builder.move_to(p(from.0, from.1));
+                builder.line_to(p(to.0, to.1));
+                if let Ok(path) = builder.build() {
+                    window.paint_path(path, gpui::white());
+                }
+            }
+        }
+        Icon::Search => {
+            circle(window, 0.42, 0.42, 0.28, false);
+            stroke(window, &[(0.62, 0.62), (0.88, 0.88)], false);
         }
         Icon::WindowMinimize => stroke(window, &[(0.25, 0.55), (0.75, 0.55)], false),
         Icon::WindowMaximize => stroke(

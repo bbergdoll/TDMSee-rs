@@ -4925,7 +4925,6 @@ dependencies = [
 name = "tdmsee-core"
 version = "1.1.0"
 dependencies = [
- "jiff",
  "memmap2",
 ]
 

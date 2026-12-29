@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::path::PathBuf;
 
-use crate::timestamp::{TimeZone, Timestamp};
+use crate::timestamp::Timestamp;
 use crate::types::{DataType, Properties, PropertyValue};
 
 /// Stable channel identifier: its position in the file's index. Identifiers survive
@@ -15,18 +15,6 @@ pub struct Property {
     pub name: String,
     /// The value as text; timestamps are in UTC.
     pub value: String,
-    /// The time itself, when the property is a timestamp.
-    pub timestamp: Option<Timestamp>,
-}
-
-impl Property {
-    /// The value as text, with a timestamp shown in `zone`.
-    pub fn text(&self, zone: TimeZone) -> Cow<'_, str> {
-        match self.timestamp {
-            Some(t) => Cow::Owned(t.format_in(zone)),
-            None => Cow::Borrowed(&self.value),
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,11 +124,11 @@ impl ChannelWindow {
         self.len() == 0
     }
 
-    /// The text of a value in a string or timestamp channel, with timestamps shown in
-    /// `zone`. `None` for numbers.
-    pub fn text(&self, index: usize, zone: TimeZone) -> Option<Cow<'_, str>> {
+    /// The text of a value in a string or timestamp channel, with timestamps in
+    /// UTC. `None` for numbers.
+    pub fn text(&self, index: usize) -> Option<Cow<'_, str>> {
         if let Some(times) = &self.timestamps {
-            return times.get(index).map(|t| Cow::Owned(t.format_in(zone)));
+            return times.get(index).map(|t| Cow::Owned(t.format()));
         }
         let text = self.strings.as_ref()?.get(index)?;
         Some(Cow::Borrowed(text))
@@ -181,10 +169,6 @@ pub(crate) fn map_properties(properties: &Properties) -> Vec<Property> {
         .map(|(name, value)| Property {
             name: name.to_owned(),
             value: value.to_string(),
-            timestamp: match value {
-                PropertyValue::Timestamp(t) => Some(*t),
-                _ => None,
-            },
         })
         .collect();
     out.sort_by_cached_key(|p| p.name.to_lowercase());

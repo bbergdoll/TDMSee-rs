@@ -788,9 +788,7 @@ impl AppView {
         self.modal = Some(Modal {
             title: "TDMSee".into(),
             message: format!("Version {}", env!("CARGO_PKG_VERSION")),
-            detail: Some(
-                "Reads and visualizes National Instruments TDMS files. Built with GPUI.".into(),
-            ),
+            detail: Some("Reads and visualizes TDMS files. Built with GPUI.".into()),
             link: Some(REPOSITORY_URL),
         });
         cx.notify();

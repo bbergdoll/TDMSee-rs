@@ -1,4 +1,4 @@
-//! TDMSee desktop app: a viewer for National Instruments TDMS files, built with
+//! TDMSee desktop app: a viewer for TDMS files, built with
 //! GPUI. Pass a file path to open it on launch.
 
 // Release builds on Windows are GUI programs: no console window behind them.

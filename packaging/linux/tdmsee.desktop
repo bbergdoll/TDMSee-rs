@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=TDMSee
-Comment=View National Instruments TDMS files
+Comment=View TDMS files
 Exec=tdmsee-gui %f
 Icon=tdmsee
 Terminal=false

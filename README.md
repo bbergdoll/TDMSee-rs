@@ -2,7 +2,7 @@
 
 <h1 align="center">TDMSee</h1>
 
-<p align="center"><b>A fast, free viewer for National Instruments TDMS files.</b><br>
+<p align="center"><b>A fast, free viewer for TDMS files.</b><br>
 Browse, plot and export your measurements without LabVIEW or DIAdem, on Windows, macOS and Linux.</p>
 
 <p align="center">

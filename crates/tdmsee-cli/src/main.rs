@@ -1,4 +1,4 @@
-//! `tdmsee`: inspect and export National Instruments TDMS files from the terminal.
+//! `tdmsee`: inspect and export TDMS files from the terminal.
 //!
 //! The commands mirror the desktop app: the file summary from the toolbar, the
 //! channel list from the sidebar, the metadata and statistics from the inspector,
@@ -17,11 +17,7 @@ use tdms::format::{byte_count, fixed, grouped};
 use tdms::{ChannelModel, ChannelWindow, FileModel, Statistics, TdmsReader};
 
 #[derive(Parser)]
-#[command(
-    name = "tdmsee",
-    version,
-    about = "Inspect and export National Instruments TDMS files"
-)]
+#[command(name = "tdmsee", version, about = "Inspect and export TDMS files")]
 struct Cli {
     #[command(subcommand)]
     command: Command,

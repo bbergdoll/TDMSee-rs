@@ -1,6 +1,6 @@
 [package]
 name = "tdmsee-core"
-description = "Reader for National Instruments TDMS files"
+description = "Reader for TDMS files"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

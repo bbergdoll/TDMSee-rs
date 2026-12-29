@@ -1,4 +1,4 @@
-//! Reader for National Instruments TDMS files, shared by the TDMSee desktop app and
+//! Reader for TDMS files, shared by the TDMSee desktop app and
 //! command line tool.
 //!
 //! Reading is split into two passes so that opening a file never touches raw data:
